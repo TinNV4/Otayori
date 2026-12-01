@@ -34,6 +34,11 @@ const t0 = Date.now();
 const idea = await say('đi chơi');
 check(idea.includes('Gợi ý đi chơi cuối tuần'), `"đi chơi" trả lời (${Date.now() - t0} ms)`, idea.split('\n').slice(0, 4).join(' | '));
 
+// 2b. This weekend's wishes
+const wish = await say('đi chơi công viên, Takao');
+check(wish.includes('Đã ghi cho cuối tuần này') && /1️⃣ Núi Takao/.test(wish), '"đi chơi công viên, Takao" (sở thích)', wish.split('\n')[0]);
+check((await say('đi chơi xóa')).includes('Đã xóa'), '"đi chơi xóa"');
+
 // 3. Family opt-out / opt-in
 check((await say('đi chơi tắt')).includes('ĐÃ TẮT'), '"đi chơi tắt"');
 check((await say('đi chơi bật')).includes('ĐANG BẬT'), '"đi chơi bật"');

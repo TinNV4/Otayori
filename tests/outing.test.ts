@@ -7,7 +7,9 @@ import { City } from '../src/server/lens/regions.ts';
 import { OutingPlanner } from '../src/server/outing/planner.ts';
 import { inWindow, rankSpots } from '../src/server/outing/score.ts';
 import { loadSpots, weekendDates } from '../src/server/outing/signals.ts';
-import { extractJson, OutingResearcher, sanitizeResearch } from '../src/server/outing/research.ts';
+import { extractJson, OutingResearcher, ResearchInput, sanitizeResearch } from '../src/server/outing/research.ts';
+import { keywordDays, keywordTags, KeywordPrefsParser, matchCatalog, sanitizeParsed } from '../src/server/outing/prefs.ts';
+import { OutingPrefs } from '../src/server/outing/types.ts';
 import { lineText } from '../src/server/outing/report.ts';
 import { DayWeather, Research } from '../src/server/outing/types.ts';
 import { createApp } from '../src/server/app.ts';
@@ -51,9 +53,11 @@ function fakeFetch(weather: (date: string) => Partial<DayWeather> = () => ({})) 
 class SpyResearcher implements OutingResearcher {
   readonly enabled = true;
   calls = 0;
+  inputs: ResearchInput[] = [];
   constructor(private readonly result: Partial<Research>) {}
-  async research(): Promise<Research> {
+  async research(input: ResearchInput): Promise<Research> {
     this.calls++;
+    this.inputs.push(input);
     return { spots: {}, extras: [], model: 'spy', cost_usd: 0.05, searched_at: '', web_searches: 2, ...this.result };
   }
   async cached() { return null; }
@@ -243,5 +247,122 @@ describe('admin API', () => {
     const ok = await fetch(`${base}/tasks/outing`, { method: 'POST', headers: { 'x-cron-secret': 'cron' } });
     expect(ok.status).toBe(200);
     expect((await ok.json()).skipped_no_region).toBe(0);
+  });
+});
+
+// ---------- "đi chơi <sở thích>" ----------
+describe('reading wishes', () => {
+  it('maps Vietnamese (with or without accents) to interests without false hits', () => {
+    expect(keywordTags('cuối tuần muốn đi công viên, bé thích động vật')).toEqual(['park', 'animals']);
+    expect(keywordTags('cong vien hoac cho ngam canh')).toEqual(['park', 'scenery']);
+    expect(keywordTags('đi công viên giải trí')).toEqual(['rides']);
+    expect(keywordTags('nếu mưa thì trong nhà')).toEqual(['indoor']);
+    // "mua" alone is mưa/mùa/mua and "den" is đèn/đến/đền: never guessed.
+    expect(keywordTags('mua sắm rồi đến nhà bạn')).toEqual(['culture']);
+    expect(keywordTags('mua do')).toEqual([]);
+  });
+
+  it('reads the day and catalog places', () => {
+    expect(keywordDays('chủ nhật thôi')).toEqual(['sun']);
+    expect(keywordDays('thu 7 hoac chu nhat')).toBeUndefined();
+    expect(matchCatalog('muon di takao, hoặc 河口湖', SPOTS).map(p => p.spot_id)).toEqual(['takao', 'kawaguchiko']);
+  });
+
+  it('keeps model places only inside Japan and within a day trip', () => {
+    const r = sanitizeParsed({
+      tags: ['rides', 'bogus'], catalog_ids: ['hakone', 'nope'], days: ['sun'],
+      other_places: [
+        { name_vi: 'Disneyland', name_jp: '東京ディズニーランド', lat: 35.6329, lon: 139.8804, type: 'outdoor', tags: ['rides'] },
+        { name_vi: 'Paris', name_jp: 'パリ', lat: 48.85, lon: 2.35, type: 'outdoor', tags: [] },
+      ],
+    }, { spots: SPOTS, home: FUCHU }, { tags: ['park'], places: [] });
+    expect(r.tags).toEqual(['park', 'rides']);
+    expect(r.days).toEqual(['sun']);
+    expect(r.places.map(p => p.spot_id || p.name)).toEqual(['hakone', 'Disneyland', 'Paris']);
+    expect(r.places[1]).toMatchObject({ lat: 35.6329, lon: 139.8804 });
+    expect(r.places[2].lat).toBeUndefined(); // kept as a wish, but no location
+  });
+});
+
+describe('planning with wishes', () => {
+  const prefs = (over: Partial<OutingPrefs>): OutingPrefs => ({ tags: [], places: [], text: 't', until: '2026-12-06', set_at: '', ...over });
+
+  it('puts a wished place on top even beyond the travel limit, and keeps to the chosen day', async () => {
+    const { f } = fakeFetch();
+    const planner = new OutingPlanner({ fetchFn: f, now: () => THURSDAY });
+    const plan = await planner.plan({ home: FUCHU, maxMinutes: 60, prefs: prefs({ places: [{ name: 'Hồ Kawaguchi', spot_id: 'kawaguchiko' }], days: ['sun'] }) });
+    expect(plan.dates).toEqual(['2026-12-06']);
+    expect(plan.weekend).toEqual(['2026-12-05', '2026-12-06']);
+    expect(plan.ranked[0].spot.id).toBe('kawaguchiko');
+    expect(plan.ranked[0].reasons[0]).toBe('🎯 Nơi bạn muốn đi');
+    expect(lineText(plan)).toContain('🎯 Theo ý bạn: muốn đi: Hồ Kawaguchi · chỉ chủ nhật');
+  });
+
+  it('scores a place outside the catalog and lists the ones it cannot locate', async () => {
+    const { f } = fakeFetch();
+    const plan = await new OutingPlanner({ fetchFn: f, now: () => THURSDAY }).plan({
+      home: FUCHU,
+      prefs: prefs({ places: [
+        { name: 'Disneyland', name_jp: '東京ディズニーランド', lat: 35.6329, lon: 139.8804, type: 'outdoor', tags: ['rides'] },
+        { name: 'Chỗ bí mật' },
+      ] }),
+    });
+    expect(plan.ranked[0].spot).toMatchObject({ name_vi: 'Disneyland', adhoc: true });
+    expect(plan.unplaced).toEqual(['Chỗ bí mật']);
+  });
+
+  it('sends the wishes to the researcher; interests re-rank the list', async () => {
+    const spy = new SpyResearcher({});
+    const { f } = fakeFetch(d => (d === '2026-12-05' ? { pop: 90, code: 63 } : {}));
+    const planner = new OutingPlanner({ fetchFn: f, now: () => THURSDAY, researcher: spy });
+    const plain = await planner.plan({ home: FUCHU, research: false });
+    const animals = await planner.plan({ home: FUCHU, research: true, prefs: prefs({ tags: ['animals'] }) });
+    expect(animals.ranked[0].spot.tags).toContain('animals');
+    expect(plain.ranked[0].spot.id).not.toBe(animals.ranked[0].spot.id);
+    expect(spy.inputs[0].wishes).toEqual({ interests: ['động vật'], places: [] });
+  });
+});
+
+describe('bot: "đi chơi <sở thích>"', () => {
+  it('saves this weekend\'s wishes, answers with them, and clears them', async () => {
+    const b = await boot();
+    await b.say('khu vực fuchu');
+    const t = await b.say('đi chơi công viên, Takao');
+    expect(t).toContain('✅ Đã ghi cho cuối tuần này: công viên · muốn đi: Núi Takao');
+    expect(t).toMatch(/1️⃣ Núi Takao/);
+    expect((await b.fam())!.outing_prefs).toMatchObject({ tags: ['park'], until: '2026-12-06', places: [{ spot_id: 'takao' }] });
+    // Plain "đi chơi" keeps using them this weekend.
+    expect(await b.say('đi chơi')).toContain('🎯 Theo ý bạn');
+    expect(await b.say('đi chơi xóa')).toContain('Đã xóa sở thích');
+    expect((await b.fam())!.outing_prefs).toBeUndefined();
+    expect(await b.say('đi chơi abc xyz')).toContain('chưa hiểu');
+  });
+
+  it('researches the wishes in the background and pushes the result when Friday\'s run will not', async () => {
+    const spy = new SpyResearcher({ extras: [{ name_vi: 'Lễ hội thú cưng', why_vi: 'hợp sở thích' }] });
+    const b = await boot(spy);
+    await b.say('khu vực fuchu');
+    const reply = await b.say('đi chơi sở thú');
+    expect(reply).toContain('vài phút nữa nhắn lại');
+    await b.bot.flushOutingJobs();
+    expect(spy.inputs.at(-1)!.wishes!.interests).toEqual(['động vật']);
+    const pushed = b.line.sent.at(-1)!;
+    expect(pushed.kind).toBe('push');
+    expect(lastText(b.line)).toContain('🔎 Đã tìm thêm theo ý bạn');
+    expect(lastText(b.line)).toContain('Lễ hội thú cưng');
+  });
+
+  it('leaves the research to Friday\'s run when that is still ahead, and Friday uses the wishes', async () => {
+    const spy = new SpyResearcher({});
+    const b = await boot(spy);
+    await b.say('khu vực fuchu');
+    await b.repo.saveSettings({ ...(await b.repo.getSettings()), outing_weekly_enabled: true });
+    expect(await b.say('đi chơi trong nhà')).toContain('Chiều thứ Sáu mình sẽ tìm');
+    await b.bot.flushOutingJobs();
+    expect(spy.calls).toBe(0);
+    const r = await b.bot.sendWeeklyOutings();
+    expect(r).toMatchObject({ sent: 1, personal: 1 });
+    expect(spy.inputs.some(i => i.wishes?.interests.includes('trong nhà'))).toBe(true);
+    expect(lastText(b.line)).toContain('🎯 Theo ý bạn: trong nhà');
   });
 });

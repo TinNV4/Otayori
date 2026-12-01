@@ -1,3 +1,4 @@
+import type { OutingPrefs } from '../server/outing/types.ts';
 export type DocType =
   | 'otayori'      // お便り (Thông báo trường / nhà trẻ)
   | 'nenkan_yotei' // 年間行事予定表 (Lịch năm học)
@@ -104,6 +105,8 @@ export interface Family {
   daily_digest?: boolean;
   /** Weekly weekend-outing suggestion (Friday push). undefined = on (when the admin switch is on); false = family opted out. */
   outing_weekly?: boolean;
+  /** "đi chơi <sở thích>": this weekend's wishes (expire after the weekend). */
+  outing_prefs?: OutingPrefs;
   /** Where the family lives, to town level (町丁目). Shared by the waste module and the policy newsletter. No coordinates, no street number. */
   region?: FamilyRegion;
   /** Waste/lookup questions this month (own counter: they don't use the paper quota). */
@@ -182,6 +185,8 @@ export interface OutingRunResult {
   skipped_no_region: number;
   opted_out: number;
   cities: number;
+  /** Families that got a plan built on their own wishes. */
+  personal?: number;
   cost_usd: number;
   errors: number;
   /** Why nothing ran (switch off, budget…). */

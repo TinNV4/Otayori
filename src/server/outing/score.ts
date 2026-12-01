@@ -1,12 +1,12 @@
 /**
  * Deterministic scoring — no model involved, so the ranking is explainable and testable.
- * total = 0.35·weather + 0.25·season + 0.20·travel + 0.10·kids + 0.10·crowd + events bonus
+ * total = 0.35·weather + 0.25·season + 0.20·travel + 0.10·kids + 0.10·crowd + events bonus + preference bonus
  * Every part is 0..1; `reasons`/`warnings` are the Vietnamese lines shown to families.
  */
-import { DayWeather, Home, OutingProfile, ResearchItem, Research, ScoredDay, ScoreParts, SeasonWindow, Spot } from './types.ts';
+import { DayWeather, Home, OutingProfile, PREF_TAG_VI, PrefTag, ResearchItem, Research, ScoredDay, ScoreParts, SeasonWindow, Spot } from './types.ts';
 import { travelMinutes } from './signals.ts';
 
-export const WEIGHTS: Omit<ScoreParts, 'events'> = { weather: 0.35, season: 0.25, travel: 0.2, kids: 0.1, crowd: 0.1 };
+export const WEIGHTS: Omit<ScoreParts, 'events' | 'prefs'> = { weather: 0.35, season: 0.25, travel: 0.2, kids: 0.1, crowd: 0.1 };
 
 const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 const round2 = (x: number) => Math.round(x * 100) / 100;
@@ -99,11 +99,32 @@ export function eventsBonus(items: { events: ResearchItem[]; closures: ResearchI
   return { bonus, events, warnings: closures.map(c => `⛔ ${c.title_vi}`) };
 }
 
+/** What one family asked for this weekend, resolved to spot ids. */
+export interface PrefsMatch {
+  tags: PrefTag[];
+  wished: Set<string>;
+}
+
+/** Wished place +0.3 (lands it near the top); each matching interest +0.06 (max 0.12); "gần nhà" favours ≤ 60 min. */
+export function prefsBonus(spot: Spot, prefs: PrefsMatch | undefined, minutes: number): { bonus: number; reasons: string[] } {
+  if (!prefs) return { bonus: 0, reasons: [] };
+  const reasons: string[] = [];
+  let bonus = 0;
+  if (prefs.wished.has(spot.id)) { bonus += 0.3; reasons.push('🎯 Nơi bạn muốn đi'); }
+  const interests = prefs.tags.filter(t => t !== 'near');
+  const hits = interests.filter(t => spot.tags.includes(t) || (t === 'indoor' && spot.type !== 'outdoor'));
+  if (hits.length) { bonus += Math.min(0.12, hits.length * 0.06); reasons.push(`🎯 Đúng ý: ${hits.map(t => PREF_TAG_VI[t]).join(', ')}`); }
+  else if (interests.length && !prefs.wished.has(spot.id)) bonus -= 0.05;
+  if (prefs.tags.includes('indoor') && spot.type === 'outdoor') bonus -= 0.1;
+  if (prefs.tags.includes('near')) bonus += minutes <= 60 ? 0.06 : -0.05;
+  return { bonus, reasons };
+}
+
 export function scoreSpotDay(args: {
   spot: Spot; date: string; home: Home; weather?: DayWeather; profile: OutingProfile;
-  holidays: Record<string, string>; research?: Research;
+  holidays: Record<string, string>; research?: Research; prefs?: PrefsMatch;
 }): ScoredDay {
-  const { spot, date, home, weather, profile, holidays, research } = args;
+  const { spot, date, home, weather, profile, holidays, research, prefs } = args;
   const minutes = travelMinutes(home, spot);
   const season = seasonScore(spot, date);
   const w = weatherScore(spot, weather);
@@ -112,6 +133,7 @@ export function scoreSpotDay(args: {
   const holiday = !!holidays[date] || ((wd === 0 || wd === 6) && Object.keys(holidays).some(h => Math.abs(Date.parse(h) - Date.parse(date)) <= 86400_000));
   const c = crowdScore(spot, holiday, !!season.note);
   const ev = eventsBonus(research?.spots[spot.id], date);
+  const pf = prefsBonus(spot, prefs, minutes);
 
   const parts: ScoreParts = {
     weather: round2(w.score * WEIGHTS.weather),
@@ -120,10 +142,11 @@ export function scoreSpotDay(args: {
     kids: round2(k.score * WEIGHTS.kids),
     crowd: round2(c.score * WEIGHTS.crowd),
     events: round2(ev.bonus),
+    prefs: round2(pf.bonus),
   };
   const total = round2(Object.values(parts).reduce((a, b) => a + b, 0));
 
-  const reasons: string[] = [];
+  const reasons: string[] = [...pf.reasons];
   if (season.note) reasons.push(`🍁 Đang mùa: ${season.note}`);
   for (const e of ev.events) reasons.push(`🎉 ${e.title_vi}`);
   if (weather) reasons.push(`${weatherLabel(weather.code)} ${Math.round(weather.tmin)}–${Math.round(weather.tmax)}°C, mưa ${weather.pop}%`);
@@ -141,11 +164,12 @@ export function scoreSpotDay(args: {
 /** Score every spot on every day; keep each spot's best day; best first. */
 export function rankSpots(args: {
   spots: Spot[]; dates: string[]; home: Home; weather: Map<string, DayWeather[]>; profile: OutingProfile;
-  holidays: Record<string, string>; research?: Research;
+  holidays: Record<string, string>; research?: Research; prefs?: PrefsMatch;
 }): { ranked: ScoredDay[]; all: ScoredDay[] } {
   const all: ScoredDay[] = [];
   for (const spot of args.spots) {
-    if (travelMinutes(args.home, spot) > args.profile.maxMinutes) continue;
+    // A place the family asked for is always shown, even if it is far.
+    if (travelMinutes(args.home, spot) > args.profile.maxMinutes && !args.prefs?.wished.has(spot.id)) continue;
     for (const date of args.dates) {
       all.push(scoreSpotDay({ ...args, spot, date, weather: args.weather.get(spot.id)?.find(w => w.date === date) }));
     }

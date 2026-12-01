@@ -1,10 +1,12 @@
 /** Renders a plan as: LINE text (Vietnamese), terminal table + bars, and a self-contained HTML chart report. */
 import { weatherLabel, WEIGHTS } from './score.ts';
-import { OutingPlan, ScoredDay, ScoreParts } from './types.ts';
+import { describePrefs } from './prefs.ts';
+import { OutingPlan, PREF_TAG_VI, ScoredDay, ScoreParts } from './types.ts';
 
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 export const dayLabel = (d: string) => `${DOW[new Date(`${d}T00:00:00Z`).getUTCDay()]} ${d.slice(8, 10)}/${d.slice(5, 7)}`;
-const pct = (x: number) => Math.round(x * 100);
+/** Score as 0–100 (a wished place can go past 1.0; the ranking keeps the raw value). */
+const pct = (x: number) => Math.min(100, Math.round(x * 100));
 const NUM = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
 
 /** The weekly LINE message (≤ 5000 chars). */
@@ -12,6 +14,8 @@ export function lineText(plan: OutingPlan, top = 3): string {
   const p: string[] = [];
   p.push(`🗺️ Gợi ý đi chơi cuối tuần (${plan.dates.map(dayLabel).join(' – ')})`);
   p.push(`📍 Từ ${plan.home.label}`);
+  if (plan.prefs) p.push(`🎯 Theo ý bạn: ${describePrefs(plan.prefs, PREF_TAG_VI)}`);
+  if (plan.unplaced?.length) p.push(`❔ Chưa xác định được vị trí: ${plan.unplaced.join(', ')} — mình vẫn tìm sự kiện ở đó nếu có`);
   for (const [d, name] of Object.entries(plan.holidays)) p.push(`🎌 ${dayLabel(d)} là ngày lễ (${name}) — nơi nổi tiếng sẽ đông`);
   if (!plan.ranked.length) return [...p, '', 'Chưa tìm được chỗ phù hợp tuần này.'].join('\n');
 
@@ -37,16 +41,17 @@ export function lineText(plan: OutingPlan, top = 3): string {
 }
 
 // ---------- terminal ----------
-const PART_KEYS: (keyof ScoreParts)[] = ['weather', 'season', 'travel', 'kids', 'crowd', 'events'];
-const PART_VI: Record<keyof ScoreParts, string> = { weather: 'Thời tiết', season: 'Mùa', travel: 'Gần', kids: 'Hợp trẻ', crowd: 'Vắng', events: 'Sự kiện' };
-const PART_CHAR: Record<keyof ScoreParts, string> = { weather: '█', season: '▓', travel: '▒', kids: '░', crowd: '▪', events: '★' };
+const PART_KEYS: (keyof ScoreParts)[] = ['weather', 'season', 'travel', 'kids', 'crowd', 'events', 'prefs'];
+const PART_VI: Record<keyof ScoreParts, string> = { weather: 'Thời tiết', season: 'Mùa', travel: 'Gần', kids: 'Hợp trẻ', crowd: 'Vắng', events: 'Sự kiện', prefs: 'Sở thích' };
+const PART_CHAR: Record<keyof ScoreParts, string> = { weather: '█', season: '▓', travel: '▒', kids: '░', crowd: '▪', events: '★', prefs: '♥' };
 const pad = (s: string, n: number) => { const w = [...s].length; return w >= n ? [...s].slice(0, n).join('') : s + ' '.repeat(n - w); };
 
 export function terminalReport(plan: OutingPlan, top = 10): string {
   const out: string[] = [];
   out.push(`Đi chơi cuối tuần · ${plan.dates.map(dayLabel).join(', ')} · từ ${plan.home.label}`);
   if (plan.research) out.push(`Research: ${plan.research.model} · ${plan.research.web_searches} lượt tìm · $${plan.research.cost_usd.toFixed(3)}`);
-  else out.push('Research: tắt (chỉ dùng thời tiết + mùa + khoảng cách)');
+  else out.push(plan.research_error ? `Research: LỖI — ${plan.research_error}` : 'Research: tắt (chỉ dùng thời tiết + mùa + khoảng cách)');
+  if (plan.prefs) out.push(`Sở thích: ${describePrefs(plan.prefs, PREF_TAG_VI)}${plan.unplaced?.length ? ` · chưa định vị: ${plan.unplaced.join(', ')}` : ''}`);
   out.push('');
   out.push(`${pad('#', 3)}${pad('Địa điểm', 28)}${pad('Ngày', 9)}${pad('Điểm', 6)}${pad('Đi', 7)}Thành phần (mỗi ký tự = 0.02)`);
   plan.ranked.slice(0, top).forEach((s, i) => {
@@ -87,7 +92,7 @@ export function htmlReport(plan: OutingPlan, top = 12): string {
     return `<text x="${labelW - 8}" y="${y + 12}" text-anchor="end" class="lbl">${esc(s.spot.name_vi)} · ${dayLabel(s.date)}</text>${segs}<text x="${labelW + x(acc) + 6}" y="${y + 12}" class="val">${pct(s.total)}</text>${neg}`;
   }).join('\n');
   const grid = [0.25, 0.5, 0.75, 1].map(v => `<line x1="${labelW + x(v)}" x2="${labelW + x(v)}" y1="0" y2="${rows.length * rowH}" class="grid"/><text x="${labelW + x(v)}" y="${rows.length * rowH + 14}" text-anchor="middle" class="axis">${pct(v)}</text>`).join('');
-  const legend = PART_KEYS.map((k, i) => `<span class="key"><i style="background:var(--s${i + 1})"></i>${PART_VI[k]}${k !== 'events' ? ` ×${WEIGHTS[k as keyof typeof WEIGHTS]}` : ' (±)'}</span>`).join('');
+  const legend = PART_KEYS.map((k, i) => `<span class="key"><i style="background:var(--s${i + 1})"></i>${PART_VI[k]}${k in WEIGHTS ? ` ×${WEIGHTS[k as keyof typeof WEIGHTS]}` : ' (±)'}</span>`).join('');
 
   const byDay = (s: ScoredDay) => plan.dates.map(d => plan.all.find(a => a.spot.id === s.spot.id && a.date === d));
   const table = rows.map(s => `<tr><td>${esc(s.spot.name_vi)}</td>${byDay(s).map(d => d
@@ -95,13 +100,14 @@ export function htmlReport(plan: OutingPlan, top = 12): string {
     : '<td>—</td>').join('')}<td>${s.travel_min}'</td><td>${esc(s.season_note || '')}</td></tr>`).join('');
   const cards = plan.ranked.slice(0, 3).map((s, i) => `<article><h3>${i + 1}. ${esc(s.spot.name_vi)} <small>${esc(s.spot.name_jp)} · ${dayLabel(s.date)} · ${pct(s.total)} điểm</small></h3><ul>${s.reasons.map(r => `<li>${esc(r)}</li>`).join('')}${s.warnings.map(w => `<li class="w">⚠️ ${esc(w)}</li>`).join('')}</ul><a href="${esc(s.events.find(e => e.url)?.url || s.spot.url)}">${esc(s.spot.url)}</a></article>`).join('');
   const extras = plan.extras.length ? `<h2>Sự kiện khác cuối tuần này</h2><ul>${plan.extras.map(e => `<li><b>${esc(e.name_vi)}</b>${e.date ? ` (${dayLabel(e.date)})` : ''} — ${esc(e.why_vi)} ${e.url ? `<a href="${esc(e.url)}">nguồn</a>` : ''}</li>`).join('')}</ul>` : '';
-  const meta = plan.research ? `Research: ${esc(plan.research.model)} · ${plan.research.web_searches} lượt tìm web · $${plan.research.cost_usd.toFixed(3)}` : 'Research web: tắt — xếp hạng theo thời tiết, mùa, khoảng cách';
+  const meta = (plan.research ? `Research: ${esc(plan.research.model)} · ${plan.research.web_searches} lượt tìm web · $${plan.research.cost_usd.toFixed(3)}` : plan.research_error ? `Research lỗi: ${esc(plan.research_error)}` : 'Research web: tắt — xếp hạng theo thời tiết, mùa, khoảng cách')
+    + (plan.prefs ? ` · Sở thích: ${esc(describePrefs(plan.prefs, PREF_TAG_VI))}` : '');
 
   return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Đi chơi cuối tuần</title>
 <style>
-:root{color-scheme:light;--bg:#fff;--ink:#191919;--ink2:#666;--line:#e5e5e5;--best:#eef5ff;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--best:#1d2a3d;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--best:#1d2a3d;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23}
+:root{color-scheme:light;--bg:#fff;--ink:#191919;--ink2:#666;--line:#e5e5e5;--best:#eef5ff;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--best:#1d2a3d;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--best:#1d2a3d;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
 main{max-width:720px;margin:auto;padding:16px}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:28px 0 8px}
 .sub{color:var(--ink2);font-size:13px}svg{width:100%;height:auto;overflow:visible}

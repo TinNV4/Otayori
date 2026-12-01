@@ -39,6 +39,7 @@ export interface AppDeps {
   grocery?: BotDeps['grocery'];
   geocoder?: BotDeps['geocoder'];
   outing?: BotDeps['outing'];
+  prefsParser?: BotDeps['prefsParser'];
 }
 
 /** Client-safe family view: no LINE ids, plus derived links. */
@@ -63,7 +64,7 @@ function safeEqual(given: unknown, expected: string): boolean {
 export function createApp(deps: AppDeps) {
   const { cfg, repo, line } = deps;
   const translator = deps.translator || new MockTranslator();
-  const bot = new Bot({ repo, line, extractor: deps.extractor, composer: deps.composer, translator, chatAnalyzer: deps.chatAnalyzer, policyAnalyzer: deps.policyAnalyzer, policyFetchPage: deps.policyFetchPage, cfg, gomi: deps.gomi, cities: deps.cities, geocoder: deps.geocoder, grocery: deps.grocery, outing: deps.outing });
+  const bot = new Bot({ repo, line, extractor: deps.extractor, composer: deps.composer, translator, chatAnalyzer: deps.chatAnalyzer, policyAnalyzer: deps.policyAnalyzer, policyFetchPage: deps.policyFetchPage, cfg, gomi: deps.gomi, cities: deps.cities, geocoder: deps.geocoder, grocery: deps.grocery, outing: deps.outing, prefsParser: deps.prefsParser });
   const services = bot.services;
   const app = express();
   app.disable('x-powered-by');
@@ -601,6 +602,7 @@ export function createApp(deps: AppDeps) {
         active: families.length,
         with_region: families.filter(f => bot.outingHome(f)).length,
         opted_out: families.filter(f => f.outing_weekly === false).length,
+        with_prefs: families.filter(f => f.outing_prefs && f.outing_prefs.until >= new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)).length,
         cities: new Set(families.filter(f => f.outing_weekly !== false).map(f => bot.outingHome(f)).filter(Boolean)).size,
       },
     });

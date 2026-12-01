@@ -12,7 +12,7 @@ interface OutingStatus {
   settings: AppSettings;
   llm: 'claude' | 'off';
   schedule: string;
-  families: { active: number; with_region: number; opted_out: number; cities: number };
+  families: { active: number; with_region: number; opted_out: number; cities: number; with_prefs?: number };
 }
 
 interface Preview {
@@ -23,7 +23,7 @@ interface Preview {
   top: Array<{ id: string; name_vi: string; date: string; total: number; travel_min: number; parts: Record<Part, number> }>;
 }
 
-type Part = 'weather' | 'season' | 'travel' | 'kids' | 'crowd' | 'events';
+type Part = 'weather' | 'season' | 'travel' | 'kids' | 'crowd' | 'events' | 'prefs';
 const PARTS: Array<{ key: Part; label: string; color: string }> = [
   { key: 'weather', label: 'Thời tiết', color: 'var(--viz-1, #257de0)' },
   { key: 'season', label: 'Mùa', color: 'var(--viz-2, #f47230)' },
@@ -31,6 +31,7 @@ const PARTS: Array<{ key: Part; label: string; color: string }> = [
   { key: 'kids', label: 'Hợp trẻ', color: 'var(--viz-4, #f2a600)' },
   { key: 'crowd', label: 'Vắng', color: 'var(--viz-5, #ee7fac)' },
   { key: 'events', label: 'Sự kiện', color: 'var(--viz-6, #008a17)' },
+  { key: 'prefs', label: 'Sở thích', color: 'var(--viz-7, #6a4ce2)' },
 ];
 
 const fmtDateTime = (iso?: string) => {
@@ -49,13 +50,13 @@ const ScoreBars: React.FC<{ top: Preview['top'] }> = ({ top }) => (
       ))}
     </div>
     {top.slice(0, 6).map((s) => (
-      <div key={s.id} title={PARTS.map((p) => `${p.label} ${s.parts[p.key].toFixed(2)}`).join(' · ')}>
+      <div key={s.id} title={PARTS.map((p) => `${p.label} ${(s.parts[p.key] ?? 0).toFixed(2)}`).join(' · ')}>
         <div className="flex items-baseline justify-between text-footnote">
           <span className="truncate">{s.name_vi} · {dow(s.date)} · ~{s.travel_min}′</span>
           <span className="font-semibold tabular-nums">{Math.round(s.total * 100)}</span>
         </div>
         <div className="mt-1 flex h-2 gap-[2px] overflow-hidden rounded-full bg-sunken">
-          {PARTS.filter((p) => s.parts[p.key] > 0).map((p) => (
+          {PARTS.filter((p) => (s.parts[p.key] ?? 0) > 0).map((p) => (
             <div key={p.key} style={{ width: `${(s.parts[p.key] / 1.15) * 100}%`, background: p.color }} />
           ))}
         </div>
@@ -116,7 +117,7 @@ export const OutingAdminPanel: React.FC<{ onToast: (msg: string) => void }> = ({
         <Row
           leading={<MapPinned className="h-5 w-5 text-brand-600" />}
           title="Tự gửi mỗi tuần"
-          subtitle={`${status.schedule} · ${status.families.with_region - status.families.opted_out} gia đình · ${status.families.cities} thành phố`}
+          subtitle={`${status.schedule} · ${status.families.with_region - status.families.opted_out} gia đình · ${status.families.cities} thành phố${status.families.with_prefs ? ` · ${status.families.with_prefs} nhà có sở thích tuần này` : ''}`}
           trailing={<Switch checked={s.outing_weekly_enabled} onChange={(v) => save({ weekly_enabled: v })} label="Tự gửi gợi ý đi chơi mỗi tuần" />}
         />
         <Row
@@ -127,7 +128,7 @@ export const OutingAdminPanel: React.FC<{ onToast: (msg: string) => void }> = ({
         <Row
           title="Lần chạy gần nhất"
           subtitle={run
-            ? `${fmtDateTime(run.at)} · gửi ${run.sent} · hết quota ${run.skipped_quota} · tắt ${run.opted_out} · chưa có khu vực ${run.skipped_no_region} · $${run.cost_usd.toFixed(3)}${run.errors ? ` · lỗi ${run.errors}` : ''}`
+            ? `${fmtDateTime(run.at)} · gửi ${run.sent}${run.personal ? ` (${run.personal} theo sở thích)` : ''} · hết quota ${run.skipped_quota} · tắt ${run.opted_out} · chưa có khu vực ${run.skipped_no_region} · $${run.cost_usd.toFixed(3)}${run.errors ? ` · lỗi ${run.errors}` : ''}`
             : 'Chưa chạy lần nào'}
         />
       </Group>

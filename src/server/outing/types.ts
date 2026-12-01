@@ -14,6 +14,12 @@ export interface Spot {
   lat: number;
   lon: number;
   type: 'outdoor' | 'mixed' | 'indoor';
+  /** What families can ask for (see PREF_TAGS). */
+  tags: PrefTag[];
+  /** Folded names people type ("takao", "sanrio"…). */
+  aliases?: string[];
+  /** Not in the catalog: a place a family asked for (coordinates from the preference parser). */
+  adhoc?: boolean;
   /** Ropeways / ridges: wind and snow matter more. */
   mountain: boolean;
   /** Mt Fuji view is part of the point → clear sky is a bonus. */
@@ -28,6 +34,43 @@ export interface Spot {
   duration_h: number;
   seasons: SeasonWindow[];
   url: string;
+}
+
+export const PREF_TAGS = ['park', 'indoor', 'scenery', 'mountain', 'water', 'animals', 'rides', 'onsen', 'lights', 'flowers', 'culture', 'learning', 'near'] as const;
+export type PrefTag = (typeof PREF_TAGS)[number];
+
+export const PREF_TAG_VI: Record<PrefTag, string> = {
+  park: 'công viên', indoor: 'trong nhà', scenery: 'ngắm cảnh', mountain: 'leo núi', water: 'biển/hồ/suối', animals: 'động vật',
+  rides: 'khu vui chơi', onsen: 'onsen', lights: 'ngắm đèn', flowers: 'hoa/lá', culture: 'phố cổ/ăn uống', learning: 'bảo tàng', near: 'gần nhà',
+};
+
+/** A place a family wants to go this weekend. */
+export interface WishPlace {
+  /** Shown back to the family. */
+  name: string;
+  /** Catalog spot it matched. */
+  spot_id?: string;
+  /** Place outside the catalog: Japanese name + approximate location (for weather/distance). */
+  name_jp?: string;
+  lat?: number;
+  lon?: number;
+  type?: Spot['type'];
+  tags?: PrefTag[];
+}
+
+/** "Tuần này muốn…": what one family asked for, valid until the end of that weekend. */
+export interface OutingPrefs {
+  tags: PrefTag[];
+  places: WishPlace[];
+  /** Only these days (subset of the weekend), e.g. Sunday only. */
+  days?: Array<'sat' | 'sun'>;
+  /** Original message (≤ 120 chars), echoed back. */
+  text: string;
+  /** Last day (YYYY-MM-DD) it applies to. */
+  until: string;
+  set_at: string;
+  /** Web research runs started for these prefs (capped per weekend). */
+  research_runs?: number;
 }
 
 export interface Home {
@@ -83,6 +126,8 @@ export interface ScoreParts {
   kids: number;
   crowd: number;
   events: number;
+  /** Matches what the family asked for this week. */
+  prefs: number;
 }
 
 export interface ScoredDay {
@@ -107,7 +152,10 @@ export interface OutingProfile {
 
 export interface OutingPlan {
   home: Home;
+  /** Days this plan covers (the weekend, or the day the family picked). */
   dates: string[];
+  /** The whole weekend (shared city research is keyed on it). */
+  weekend: string[];
   holidays: Record<string, string>;
   /** Best day per spot, best first. */
   ranked: ScoredDay[];
@@ -115,5 +163,10 @@ export interface OutingPlan {
   all: ScoredDay[];
   extras: ExtraIdea[];
   research?: Pick<Research, 'model' | 'cost_usd' | 'searched_at' | 'web_searches'>;
+  /** Research was wanted but failed (plan still made from weather/season/distance). */
+  research_error?: string;
+  prefs?: OutingPrefs;
+  /** Wished places we could not locate (shown as a note). */
+  unplaced?: string[];
   generated_at: string;
 }

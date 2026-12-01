@@ -4,6 +4,7 @@ import { loadConfig } from './src/server/config.ts';
 import { createApp } from './src/server/app.ts';
 import { OutingPlanner } from './src/server/outing/planner.ts';
 import { CachedResearcher, ClaudeOutingResearcher, NoResearcher } from './src/server/outing/research.ts';
+import { ClaudePrefsParser } from './src/server/outing/prefs.ts';
 import { createRepo } from './src/server/db/index.ts';
 import { ClaudeExtractor, MockExtractor } from './src/server/extract.ts';
 import { ClaudeComposer, TemplateComposer } from './src/server/renraku.ts';
@@ -71,6 +72,7 @@ const outing = new OutingPlanner({
 
 const { app, bot } = createApp({
   cfg, repo, line, extractor, composer, translator, chatAnalyzer, policyAnalyzer, verifyIdToken, gomi, cities, grocery, outing,
+  prefsParser: cfg.anthropicApiKey ? new ClaudePrefsParser(cfg.anthropicApiKey) : undefined,
   geocoder: cfg.regionGeocoder === 'gsi' ? gsiGeocoder : undefined,
 });
 

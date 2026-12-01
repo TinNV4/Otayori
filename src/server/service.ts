@@ -123,6 +123,7 @@ export class Services {
       family.quota_used = 0;
       family.pending_delete_until = undefined;
       family.region = undefined;
+      family.outing_prefs = undefined;
       family.lookup_used = 0;
       await this.repo.saveFamily(family);
     }
