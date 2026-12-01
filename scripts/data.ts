@@ -30,6 +30,9 @@ import { renderInspect, renderReview, renderStatus } from '../src/server/lens/ma
 import { FileMasterStore } from '../src/server/lens/masterdata/store.ts';
 import { isDue, publishStaged, rejectStaged, rollback, syncSource } from '../src/server/lens/masterdata/sync.ts';
 import { SourceConfig } from '../src/server/lens/masterdata/types.ts';
+import { ensureEnvProxy } from './env-proxy.mjs';
+
+ensureEnvProxy(); // behind HTTPS_PROXY: re-run with Node's proxy support (works on Windows cmd too)
 
 const sourcesDir = process.env.MASTERDATA_SOURCES || 'data/sources';
 const store = new FileMasterStore(process.env.MASTERDATA_DIR || 'data/masterdata');

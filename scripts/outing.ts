@@ -17,6 +17,9 @@ import '../src/server/config.ts'; // loads .env
 import { OutingPlanner } from '../src/server/outing/planner.ts';
 import { CachedResearcher, ClaudeOutingResearcher, NoResearcher } from '../src/server/outing/research.ts';
 import { htmlReport, lineText, terminalReport } from '../src/server/outing/report.ts';
+import { ensureEnvProxy } from './env-proxy.mjs';
+
+ensureEnvProxy(); // behind HTTPS_PROXY: re-run with Node's proxy support (works on Windows cmd too)
 
 const OUT_DIR = '.data/outing';
 

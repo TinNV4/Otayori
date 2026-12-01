@@ -13,7 +13,7 @@
     "check": "tsc --noEmit && vitest run && vite build",
     "try-extract": "tsx scripts/try-extract.ts",
     "admin": "tsx scripts/admin.ts",
-    "data": "NODE_USE_ENV_PROXY=1 tsx scripts/data.ts",
+    "data": "tsx scripts/data.ts",
     "lens": "tsx scripts/lens.ts",
     "grocery": "tsx scripts/grocery.ts",
     "line:setup": "tsx scripts/line-setup.ts",
@@ -22,8 +22,8 @@
     "line:richmenu": "tsx scripts/richmenu.ts",
     "policy": "tsx scripts/policy.ts",
     "ui:shots": "node scripts/ui-shots.mjs",
-    "outing": "NODE_USE_ENV_PROXY=1 tsx scripts/outing.ts",
-    "outing:smoke": "NODE_USE_ENV_PROXY=1 node scripts/outing-smoke.mjs"
+    "outing": "tsx scripts/outing.ts",
+    "outing:smoke": "node scripts/outing-smoke.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

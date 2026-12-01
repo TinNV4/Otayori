@@ -3,6 +3,9 @@
 //   node scripts/outing-smoke.mjs     # window 2  [baseUrl] [city]
 // Creates a test family in the LINE simulator, sets its area, asks "đi chơi", turns the admin switch on,
 // previews, sends now, and prints a ✅/❌ line per step. Uses dev users only (U_smoke_parent, U_admin_smoke).
+import { ensureEnvProxy } from './env-proxy.mjs';
+
+ensureEnvProxy();
 const base = process.argv[2] || 'http://localhost:3000';
 const city = process.argv[3] || '府中市';
 const parent = { 'content-type': 'application/json', 'x-dev-user-id': 'U_smoke_parent' };

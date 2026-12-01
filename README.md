@@ -94,7 +94,7 @@ Cài đặt → **LINE Test Lab**: Join → Đồng ý → `BETA2026` → gửi 
 
 ## Scripts
 
-> Windows: chạy trong **Git Bash** (không phải PowerShell). `npm run data` đặt `NODE_USE_ENV_PROXY=1` để Node dùng `HTTPS_PROXY` khi chạy sau proxy (vd. môi trường cloud); ở máy thường biến này vô hại.
+> Windows: chạy trong **Git Bash** (không phải PowerShell). `npm run data` / `outing` tự bật proxy của Node khi có `HTTPS_PROXY` (vd. môi trường cloud); ở máy thường không làm gì.
 
 | Lệnh | Dùng khi |
 |---|---|
