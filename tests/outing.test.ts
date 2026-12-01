@@ -8,7 +8,8 @@ import { OutingPlanner } from '../src/server/outing/planner.ts';
 import { inWindow, rankSpots } from '../src/server/outing/score.ts';
 import { loadSpots, weekendDates } from '../src/server/outing/signals.ts';
 import { extractJson, OutingResearcher, ResearchInput, sanitizeResearch } from '../src/server/outing/research.ts';
-import { keywordDays, keywordTags, KeywordPrefsParser, matchCatalog, sanitizeParsed } from '../src/server/outing/prefs.ts';
+import { keywordBudget, keywordDays, keywordHousehold, keywordTags, KeywordPrefsParser, matchCatalog, sanitizeParsed } from '../src/server/outing/prefs.ts';
+import { estimateCost, yen } from '../src/server/outing/cost.ts';
 import { OutingPrefs } from '../src/server/outing/types.ts';
 import { lineText } from '../src/server/outing/report.ts';
 import { DayWeather, Research } from '../src/server/outing/types.ts';
@@ -364,5 +365,76 @@ describe('bot: "đi chơi <sở thích>"', () => {
     expect(r).toMatchObject({ sent: 1, personal: 1 });
     expect(spy.inputs.some(i => i.wishes?.interests.includes('trong nhà'))).toBe(true);
     expect(lastText(b.line)).toContain('🎯 Theo ý bạn: trong nhà');
+  });
+});
+
+// ---------- trip cost ----------
+describe('trip cost estimate', () => {
+  const takao = SPOTS.find(s => s.id === 'takao')!;
+  const showa = SPOTS.find(s => s.id === 'showa-kinen')!;
+
+  it('prices kids by age: train under 6 free / 6–11 half; tickets by the spot rules', () => {
+    const two = estimateCost(takao, FUCHU, { adults: 2, kids: [], car: false });
+    const withKids = estimateCost(takao, FUCHU, { adults: 2, kids: [3, 8], car: false });
+    // Ropeway 950 adult / 470 child, free under 6 → 2×950 + 470.
+    expect(withKids.tickets).toBe(2400);
+    expect(withKids.transport).toBeGreaterThan(two.transport); // the 8-year-old pays half fare
+    expect(withKids.total).toBe(withKids.transport + withKids.tickets! + withKids.food);
+    // Showa Kinen: kids under 15 free.
+    expect(estimateCost(showa, FUCHU, { adults: 2, kids: [3, 8], car: false }).tickets).toBe(900);
+  });
+
+  it('by car: fuel + tolls + parking for the whole car, not per person', () => {
+    const one = estimateCost(takao, FUCHU, { adults: 1, kids: [], car: true });
+    const four = estimateCost(takao, FUCHU, { adults: 2, kids: [12, 14], car: true });
+    expect(one.mode).toBe('car');
+    expect(four.transport).toBe(one.transport);
+  });
+
+  it('a place outside the catalog has an unknown ticket price (not "free")', () => {
+    const c = estimateCost({ ...takao, fees: undefined }, FUCHU, { adults: 2, kids: [], car: false });
+    expect(c.tickets).toBeNull();
+    expect(yen(12345)).toBe('12.345¥');
+  });
+
+  it('reads budget and household from Vietnamese', () => {
+    expect(keywordBudget('dưới 1 man')).toBe(10000);
+    expect(keywordBudget('tối đa 10.000 yên')).toBe(10000);
+    expect(keywordBudget('khoảng 8k thôi')).toBe(8000);
+    expect(keywordBudget('duoi 7000')).toBe(7000);
+    expect(keywordBudget('2 bé 3 tuổi')).toBeUndefined();
+    expect(keywordHousehold('2 lớn 2 bé 3 và 6 tuổi, đi ô tô')).toEqual({ adults: 2, kids: [3, 6], car: true });
+    expect(keywordHousehold('vợ chồng với 2 con')).toEqual({ adults: 2, kids: [5, 5] });
+    expect(keywordHousehold('công viên')).toBeUndefined();
+  });
+
+  it('a budget sinks places that go over it (but keeps a place asked for by name)', async () => {
+    const { f } = fakeFetch();
+    const planner = new OutingPlanner({ fetchFn: f, now: () => THURSDAY });
+    const prefs: OutingPrefs = { tags: ['cheap'], places: [{ name: 'Yomiuriland', spot_id: 'yomiuriland' }], budget_yen: 8000, text: 't', until: '2026-12-06', set_at: '' };
+    const plan = await planner.plan({ home: FUCHU, adults: 2, kids: [3, 6], prefs });
+    const top3 = plan.ranked.slice(0, 3);
+    expect(top3.filter(s => s.spot.id !== 'yomiuriland').every(s => s.cost.total <= 8000)).toBe(true);
+    const yomi = plan.ranked.find(s => s.spot.id === 'yomiuriland')!;
+    expect(yomi.warnings.some(w => w.startsWith('Vượt ngân sách'))).toBe(true);
+    expect(lineText(plan)).toContain('💴 tính cho 2 người lớn + 2 bé (3, 6 tuổi), đi tàu');
+    expect(lineText(plan)).toMatch(/💴 ~[\d.]+¥ cả nhà: tàu/);
+  });
+});
+
+describe('bot: household, budget and quick replies', () => {
+  it('keeps the household on the family and shows tap-to-ask buttons', async () => {
+    const b = await boot();
+    await b.say('khu vực fuchu');
+    const first = await b.say('đi chơi');
+    expect(first).toContain('Chi phí đang tính cho 2 người lớn + 1 bé');
+    const t = await b.say('đi chơi 2 lớn, bé 3 và 6 tuổi, ô tô');
+    expect(t).toContain('👨‍👩‍👧 Đã lưu: 2 người lớn + 2 bé (3, 6 tuổi), đi ô tô');
+    expect(t).not.toContain('Đã ghi cho cuối tuần này'); // household only: no weekly wish
+    expect((await b.fam())!.outing_household).toEqual({ adults: 2, kids: [3, 6], car: true });
+    expect(await b.say('đi chơi')).toContain('xăng+cầu đường+đỗ xe');
+    const quick = (b.line.sent.at(-1)!.messages.at(-1) as { quickReply?: { items: Array<{ action: { label: string; text: string } }> } }).quickReply!.items.map(i => i.action);
+    expect(quick.map(q => q.text)).toContain('đi chơi tiết kiệm');
+    expect(await b.say('đi chơi dưới 1 man')).toContain('ngân sách 10.000¥');
   });
 });

@@ -124,6 +124,7 @@ export class Services {
       family.pending_delete_until = undefined;
       family.region = undefined;
       family.outing_prefs = undefined;
+      family.outing_household = undefined;
       family.lookup_used = 0;
       await this.repo.saveFamily(family);
     }

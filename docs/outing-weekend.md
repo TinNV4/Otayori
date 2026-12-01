@@ -27,10 +27,11 @@ flowchart LR
 
 ```mermaid
 pie showData
-  title Trọng số điểm (tổng 1.0, + thưởng sự kiện tối đa 0.15)
-  "Thời tiết tại nơi đến" : 35
-  "Đúng mùa" : 25
-  "Gần nhà" : 20
+  title Trọng số điểm (tổng 1.0, + thưởng sự kiện / sở thích)
+  "Thời tiết tại nơi đến" : 30
+  "Đúng mùa" : 20
+  "Gần nhà" : 15
+  "Chi phí (rẻ hơn = cao hơn)" : 15
   "Hợp trẻ nhỏ" : 10
   "Vắng người" : 10
 ```
@@ -40,6 +41,7 @@ pie showData
 | Thời tiết | Ngoài trời: trừ theo % mưa, lạnh < 10°C, nóng > 30°C; núi: gió > 35 km/h, tuyết. Nơi ngắm Phú Sĩ: +0.1 khi trời quang. Trong nhà: mưa càng to càng được ưu tiên |
 | Mùa | Trong khung mùa của nơi đó (`data/outing/spots.json`) = 1, ngoài khung = `base` |
 | Gần | ≤ 30 phút = 1 → 3 giờ = 0 (ước tính theo khoảng cách) |
+| Chi phí | Cả nhà, không tính ăn trưa: 0¥ = 1 → ≥ 25.000¥ = 0 (xem "Chi phí chuyến đi"). Nơi ngoài danh sách (chưa rõ giá vé) = 0.5 |
 | Hợp trẻ | Tuổi tối thiểu, xe nôi |
 | Vắng | Độ nổi tiếng, ngày lễ / cuối tuần dài, đang mùa |
 | Sự kiện (AI) | +0.08/sự kiện (tối đa 0.15); **đóng cửa −0.5** |
@@ -85,10 +87,50 @@ Research: mỗi thành phố 1 lần chung/tuần; gia đình có sở thích th
 
 Gia đình cần đặt **khu vực** (`khu vực <thành phố>`); chỉ **tên thành phố** được gửi tới GSI/Claude, không gửi 町丁目.
 
-## Chi phí
+## Gia đình dùng thế nào
+
+```mermaid
+sequenceDiagram
+  actor F as Gia đình (group LINE)
+  participant B as Bot
+  Note over F,B: Lần đầu
+  F->>B: khu vực Fuchu
+  B-->>F: ✅ Đã đặt khu vực
+  F->>B: đi chơi 2 lớn, bé 3 và 6 tuổi
+  B-->>F: 👨‍👩‍👧 Đã lưu (dùng mãi cho chi phí) + 3 gợi ý + nút bấm
+  Note over F,B: Mỗi tuần
+  B->>F: T6 17:05 — 3 chỗ hợp thời tiết, mùa, túi tiền + nút bấm
+  F->>B: [bấm 🌳 Công viên] hoặc gõ "đi chơi Takao, dưới 1 man, chủ nhật"
+  B-->>F: Xếp hạng lại theo ý (ngay)
+  B->>F: 🔎 Kết quả tìm sự kiện theo ý (vài phút sau, nếu tin T6 đã qua)
+  F->>B: đi chơi xóa  (hoặc tự hết hạn sau CN)
+```
+
+Nút bấm dưới mỗi tin: 🌳 Công viên · 🏠 Trong nhà · 🗻 Ngắm cảnh · 🐼 Động vật · 🎢 Khu vui chơi · 🪙 Tiết kiệm · 📍 Gần nhà · 🚗 Đi ô tô · 🚃 Đi tàu (· 🧹 Bỏ sở thích). Bấm = gửi đúng câu "đi chơi …" nên không cần nhớ lệnh.
+
+| Gõ | Lưu ở đâu |
+|---|---|
+| `đi chơi 2 lớn 2 bé 3, 6 tuổi` · `vợ chồng với 2 con` · `ô tô` / `đi tàu` | **Gia đình** — dùng cho mọi tuần, đến khi đổi |
+| `đi chơi công viên` · `Takao` · `chủ nhật` · `dưới 1 man` / `tiết kiệm` | **Cuối tuần này** — tự hết hạn sau CN |
+
+## Chi phí chuyến đi (cho gia đình)
+
+Mỗi gợi ý có dòng `💴 ~6.700¥ cả nhà: tàu 1.200¥ · vé vào 900¥ · ăn trưa 4.600¥` (các phần cộng đúng bằng tổng).
+
+| Phần | Cách ước tính |
+|---|---|
+| Tàu (khứ hồi) | 120 + 11¥/km (≈ tàu tư nhân/JR vùng Tokyo) + phụ thu riêng của nơi đó (Fujikyu, vòng Hakone…). Trẻ < 6 miễn phí, 6–11 nửa giá, ≥ 12 giá người lớn |
+| Ô tô | Xăng (12 km/L × 175¥/L) + cao tốc (~24¥/km sau 20 km đầu) + đỗ xe — tính cho cả xe |
+| Vé | Giá vé phổ biến trong `data/outing/spots.json` (`fees`: người lớn / trẻ em / miễn phí dưới N tuổi) — **cần cập nhật hằng năm** |
+| Ăn trưa | 1.500¥/người lớn, 800¥/bé ≥ 3 tuổi (như nhau mọi nơi, không ảnh hưởng xếp hạng) |
+
+Chưa khai báo gia đình → tính cho 2 người lớn + 1 bé 5 tuổi, đi tàu (tin nhắn có ghi rõ). `ngân sách`: nơi vượt bị trừ 0.3 và có cảnh báo (trừ nơi gia đình gọi tên). `tiết kiệm`: chi phí được tính gấp đôi trọng số.
+
+## Chi phí vận hành
 
 - LINE: 1 tin chủ động / gia đình / tuần (20 nhà ≈ 80–100 tin/tháng trên 200). Hết quota → bỏ qua, báo admin.
-- Claude (Opus 5.5, `OUTING_MODEL` để đổi): ~$0.05–0.3 / thành phố / tuần (ước tính, chưa đo), + 1 lần nữa cho mỗi gia đình có sở thích; đọc câu sở thích ~$0.01 (`OUTING_PARSE_MODEL`). Tính vào ngân sách tháng; vượt ngân sách → tự bỏ research.
+- Claude research: **đo thật lần đầu: ~$1,05/lần** (Opus 5.5, 8 lượt tìm — phần lớn là token kết quả tìm kiếm). Mỗi thành phố 1 lần/tuần + mỗi gia đình có sở thích 1 lần (tối đa 4 lượt tìm). Với ngân sách $20/tháng: ~4 thành phố + vài lần sở thích mỗi tuần. Giảm bằng `OUTING_MAX_SEARCHES` (mặc định 8), `OUTING_MAX_SEARCHES_PERSONAL` (4), hoặc model rẻ hơn `OUTING_MODEL=claude-sonnet-5-5`. Vượt ngân sách tháng → tự bỏ research (vẫn gửi theo thời tiết/mùa/chi phí).
+- Đọc câu sở thích: đo thật ~$0,01/lần (`OUTING_PARSE_MODEL`).
 - API key cấp tổ chức: thêm `ANTHROPIC_WORKSPACE_ID=wrkspc_…` vào `.env` (lỗi *"not scoped to a workspace"*). Research lỗi → vẫn gửi gợi ý theo thời tiết/mùa, lỗi ghi vào "Lỗi gần đây" (`OUTING_RESEARCH`).
 
 ## Thử từ terminal

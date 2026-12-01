@@ -4,12 +4,15 @@ import { PrefsMatch, rankSpots } from './score.ts';
 import { Fetch, fetchHolidays, fetchWeather, geocode, loadSpots, travelMinutes, weekendDates } from './signals.ts';
 import { mergeResearch, NoResearcher, OutingResearcher, ResearchInput } from './research.ts';
 import { adhocSpot } from './prefs.ts';
-import { Home, OutingPlan, OutingPrefs, PREF_TAG_VI, Research, Spot } from './types.ts';
+import { DEFAULT_HOUSEHOLD, Home, Household, OutingPlan, OutingPrefs, PREF_TAG_VI, Research, Spot } from './types.ts';
 
 export interface PlanOptions {
   /** Place name ("東京都府中市") or "lat,lon". */
   home: string | Home;
   kids?: number[];
+  /** For the cost estimate (default 2 adults, by train; kids default to one 5-year-old when none given). */
+  adults?: number;
+  car?: boolean;
   maxMinutes?: number;
   /** Force a Saturday (YYYY-MM-DD); default = the coming weekend. */
   start?: string;
@@ -85,6 +88,7 @@ export class OutingPlanner {
   async plan(opts: PlanOptions): Promise<OutingPlan & { researchFull?: Research }> {
     const profile = { kids: opts.kids || [], maxMinutes: opts.maxMinutes ?? 150 };
     const prefs = opts.prefs;
+    const household: Household = { adults: opts.adults ?? DEFAULT_HOUSEHOLD.adults, kids: opts.kids?.length ? opts.kids : DEFAULT_HOUSEHOLD.kids, car: !!opts.car };
     const home = await this.resolveHome(opts.home);
     const holidays = await this.getHolidays();
     const weekend = weekendDates(jstDate(this.now()), holidays, opts.start);
@@ -101,9 +105,9 @@ export class OutingPlanner {
     const unplaced = (prefs?.places || []).filter(p => !p.spot_id && p.lat === undefined).map(p => p.name);
     const spots = [...this.spots.filter(s => wishedIds.has(s.id) || travelMinutes(home, s) <= profile.maxMinutes), ...adhoc];
     const weather = await fetchWeather(spots, dates, this.fetchFn);
-    const match: PrefsMatch | undefined = prefs ? { tags: prefs.tags, wished: wishedIds } : undefined;
+    const match: PrefsMatch | undefined = prefs ? { tags: prefs.tags, wished: wishedIds, budget_yen: prefs.budget_yen } : undefined;
 
-    let { ranked, all } = rankSpots({ spots, dates, home, weather, profile, holidays, prefs: match });
+    let { ranked, all } = rankSpots({ spots, dates, home, weather, profile, holidays, prefs: match, household });
     let research: Research | undefined;
     let research_error: string | undefined;
     if (opts.research !== false && this.researcher.enabled && ranked.length) {
@@ -122,7 +126,7 @@ export class OutingPlanner {
       } catch (err) {
         research_error = String((err as Error)?.message || err).slice(0, 300);
       }
-      if (research) ({ ranked, all } = rankSpots({ spots, dates, home, weather, profile, holidays, research, prefs: match }));
+      if (research) ({ ranked, all } = rankSpots({ spots, dates, home, weather, profile, holidays, research, prefs: match, household }));
     }
     const dayHolidays = Object.fromEntries(dates.filter(d => holidays[d]).map(d => [d, holidays[d]]));
     return {
@@ -130,7 +134,7 @@ export class OutingPlanner {
       extras: research?.extras || [],
       research: research && { model: research.model, cost_usd: research.cost_usd, searched_at: research.searched_at, web_searches: research.web_searches },
       research_error,
-      prefs, unplaced: unplaced.length ? unplaced : undefined,
+      prefs, unplaced: unplaced.length ? unplaced : undefined, household,
       researchFull: research,
       generated_at: this.now().toISOString(),
     };

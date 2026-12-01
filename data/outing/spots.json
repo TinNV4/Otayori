@@ -1,13 +1,15 @@
 {
-  "_note": "Curated weekend spots around Tokyo. Season windows are typical (MM-DD, inclusive); the research step checks this year's real dates, events and closures. type: outdoor | mixed | indoor. popularity: 1 quiet … 3 very crowded. kid_min_age: youngest age that enjoys it; stroller: pushchair-friendly. tags: park | indoor | scenery | mountain | water | animals | rides | onsen | lights | flowers | culture | learning (what a family can ask for). aliases: folded (no diacritics, lowercase) names people type.",
+  "_note": "Curated weekend spots around Tokyo. Season windows are typical (MM-DD, inclusive); the research step checks this year's real dates, events and closures. type: outdoor | mixed | indoor. popularity: 1 quiet … 3 very crowded. kid_min_age: youngest age that enjoys it; stroller: pushchair-friendly. tags: park | indoor | scenery | mountain | water | animals | rides | onsen | lights | flowers | culture | learning (what a family can ask for). aliases: folded (no diacritics, lowercase) names people type. fees (yen, typical, re-check yearly): what a family pays there — entry + the main ride; kids under free_under free, child price up to child_max. transit_extra: per person one way beyond the distance-based fare. parking: per car per day.",
   "spots": [
     {"id": "takao", "name_vi": "Núi Takao", "name_jp": "高尾山", "aliases": ["takao", "takaosan", "nui takao"], "lat": 35.6251, "lon": 139.2437, "type": "outdoor", "tags": ["mountain", "scenery", "flowers"], "mountain": true, "fuji_view": true, "popularity": 3, "kid_min_age": 3, "stroller": false, "base": 0.55, "cost_vi": "Cáp treo ~1.000¥ khứ hồi/người lớn", "duration_h": 5,
+      "fees": {"adult": 950, "child": 470, "free_under": 6, "child_max": 11, "note_vi": "cáp treo khứ hồi"}, "parking": 1000,
       "seasons": [
         {"from": "03-25", "to": "04-15", "note_vi": "Hoa anh đào"},
         {"from": "11-10", "to": "12-05", "note_vi": "Lá đỏ (momiji)"},
         {"from": "12-18", "to": "12-26", "note_vi": "Diamond Fuji từ đỉnh (~16h)"}
       ], "url": "https://www.takaosan.or.jp/" },
     {"id": "kawaguchiko", "name_vi": "Hồ Kawaguchi", "name_jp": "河口湖", "aliases": ["kawaguchiko", "kawaguchi", "ho kawaguchi", "fuji five lakes"], "lat": 35.517, "lon": 138.752, "type": "outdoor", "tags": ["scenery", "water", "flowers", "onsen"], "mountain": false, "fuji_view": true, "popularity": 3, "kid_min_age": 0, "stroller": true, "base": 0.5, "cost_vi": "Bus/xe ~2h; cáp treo Kachikachi ~1.000¥", "duration_h": 8,
+      "fees": {"adult": 1000, "child": 500, "free_under": 6, "child_max": 11, "note_vi": "cáp treo Kachikachi khứ hồi"}, "transit_extra": {"adult": 1170, "child": 590}, "parking": 500,
       "seasons": [
         {"from": "04-10", "to": "04-30", "note_vi": "Anh đào + Phú Sĩ"},
         {"from": "06-15", "to": "07-15", "note_vi": "Lễ hội hoa oải hương"},
@@ -15,93 +17,113 @@
         {"from": "12-01", "to": "02-28", "note_vi": "Mùa đông trời trong, Phú Sĩ rõ nhất"}
       ], "url": "https://fujisan.ne.jp/" },
     {"id": "hakone", "name_vi": "Hakone", "name_jp": "箱根", "aliases": ["hakone"], "lat": 35.2324, "lon": 139.1069, "type": "mixed", "tags": ["scenery", "onsen", "mountain", "water", "culture"], "mountain": true, "fuji_view": true, "popularity": 3, "kid_min_age": 3, "stroller": false, "base": 0.6, "cost_vi": "Hakone Free Pass ~6.000¥; onsen 1.000–2.000¥", "duration_h": 8,
+      "fees": {"adult": 3000, "child": 1500, "free_under": 6, "child_max": 11, "note_vi": "cáp treo + tàu hải tặc + tàu Tozan"}, "transit_extra": {"adult": 400, "child": 200}, "parking": 1000,
       "seasons": [
         {"from": "06-10", "to": "07-10", "note_vi": "Cẩm tú cầu dọc tàu Tozan"},
         {"from": "10-25", "to": "11-25", "note_vi": "Lá đỏ"}
       ], "url": "https://www.hakonenavi.jp/" },
     {"id": "kamakura", "name_vi": "Kamakura", "name_jp": "鎌倉", "aliases": ["kamakura"], "lat": 35.3192, "lon": 139.5467, "type": "outdoor", "tags": ["culture", "flowers", "scenery"], "mountain": false, "fuji_view": false, "popularity": 3, "kid_min_age": 3, "stroller": false, "base": 0.55, "cost_vi": "Chùa 300–500¥", "duration_h": 6,
+      "fees": {"adult": 700, "child": 350, "free_under": 6, "child_max": 11, "note_vi": "2 chùa (Đại Phật, Hasedera)"}, "parking": 2000,
       "seasons": [
         {"from": "06-01", "to": "06-30", "note_vi": "Cẩm tú cầu"},
         {"from": "11-20", "to": "12-10", "note_vi": "Lá đỏ"}
       ], "url": "https://www.trip-kamakura.com/" },
     {"id": "enoshima", "name_vi": "Đảo Enoshima", "name_jp": "江の島", "aliases": ["enoshima"], "lat": 35.299, "lon": 139.4807, "type": "outdoor", "tags": ["water", "scenery", "animals", "lights"], "mountain": false, "fuji_view": true, "popularity": 2, "kid_min_age": 0, "stroller": false, "base": 0.5, "cost_vi": "Thủy cung Enoshima ~2.800¥", "duration_h": 6,
+      "fees": {"adult": 2800, "child": 1400, "free_under": 3, "child_max": 11, "note_vi": "thủy cung Enoshima"}, "parking": 1500,
       "seasons": [
         {"from": "07-01", "to": "08-31", "note_vi": "Biển mùa hè"},
         {"from": "11-20", "to": "02-28", "note_vi": "Đèn trang trí Shonan no Hoseki"}
       ], "url": "https://enoshima-seacandle.com/" },
     {"id": "okutama", "name_vi": "Okutama", "name_jp": "奥多摩", "aliases": ["okutama"], "lat": 35.8096, "lon": 139.0966, "type": "outdoor", "tags": ["mountain", "water", "scenery"], "mountain": true, "fuji_view": false, "popularity": 1, "kid_min_age": 4, "stroller": false, "base": 0.4, "cost_vi": "Gần như miễn phí", "duration_h": 7,
+      "fees": {"adult": 0, "child": 0, "free_under": 0, "child_max": 11, "note_vi": "miễn phí"}, "parking": 500,
       "seasons": [
         {"from": "07-10", "to": "08-31", "note_vi": "Chơi suối"},
         {"from": "10-25", "to": "11-20", "note_vi": "Lá đỏ thung lũng"}
       ], "url": "https://www.okutama.gr.jp/" },
     {"id": "mitake", "name_vi": "Núi Mitake", "name_jp": "御岳山", "aliases": ["mitake", "mitakesan"], "lat": 35.7799, "lon": 139.1494, "type": "outdoor", "tags": ["mountain", "scenery", "flowers"], "mountain": true, "fuji_view": false, "popularity": 1, "kid_min_age": 4, "stroller": false, "base": 0.45, "cost_vi": "Cáp treo ~1.130¥ khứ hồi", "duration_h": 6,
+      "fees": {"adult": 1130, "child": 570, "free_under": 6, "child_max": 11, "note_vi": "cáp treo khứ hồi"}, "transit_extra": {"adult": 300, "child": 150}, "parking": 1000,
       "seasons": [
         {"from": "11-05", "to": "11-25", "note_vi": "Lá đỏ"}
       ], "url": "https://www.mitaketozan.co.jp/" },
     {"id": "showa-kinen", "name_vi": "Công viên Showa Kinen", "name_jp": "国営昭和記念公園", "aliases": ["showa kinen", "showa", "cong vien showa"], "lat": 35.7046, "lon": 139.3958, "type": "outdoor", "tags": ["park", "flowers", "lights"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.6, "cost_vi": "Vé vào 450¥; trẻ em miễn phí", "duration_h": 5,
+      "fees": {"adult": 450, "child": 0, "free_under": 0, "child_max": 15, "note_vi": "vé vào; dưới 15 tuổi miễn phí"}, "parking": 900,
       "seasons": [
         {"from": "03-25", "to": "04-30", "note_vi": "Anh đào, tulip"},
         {"from": "11-10", "to": "11-30", "note_vi": "Hàng cây ngân hạnh vàng"},
         {"from": "11-28", "to": "12-25", "note_vi": "Đèn Giáng sinh"}
       ], "url": "https://www.showakinen-koen.jp/" },
     {"id": "tama-zoo", "name_vi": "Sở thú Tama", "name_jp": "多摩動物公園", "aliases": ["tama zoo", "so thu tama", "tama dobutsu"], "lat": 35.6489, "lon": 139.404, "type": "outdoor", "tags": ["animals", "park"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.65, "cost_vi": "600¥; dưới 12 tuổi miễn phí", "duration_h": 5,
+      "fees": {"adult": 600, "child": 0, "free_under": 0, "child_max": 12, "note_vi": "vé vào; tiểu học trở xuống miễn phí"}, "parking": 1000,
       "seasons": [
         {"from": "03-20", "to": "05-31", "note_vi": "Trời dịu, thú hoạt động"},
         {"from": "10-01", "to": "11-30", "note_vi": "Trời dịu"}
       ], "url": "https://www.tokyo-zoo.net/zoo/tama/" },
     {"id": "puroland", "name_vi": "Sanrio Puroland", "name_jp": "サンリオピューロランド", "aliases": ["puroland", "sanrio", "hello kitty"], "lat": 35.6247, "lon": 139.429, "type": "indoor", "tags": ["indoor", "rides"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.6, "cost_vi": "~4.000–6.000¥/người", "duration_h": 5,
+      "fees": {"adult": 5500, "child": 4500, "free_under": 3, "child_max": 17, "note_vi": "vé ngày cuối tuần"}, "parking": 1500,
       "seasons": [
         {"from": "12-01", "to": "12-25", "note_vi": "Chương trình Giáng sinh"}
       ], "url": "https://www.puroland.jp/" },
     {"id": "sagamiko", "name_vi": "Sagamiko Pleasure Forest", "name_jp": "さがみ湖プレジャーフォレスト", "aliases": ["sagamiko", "sagami", "pleasure forest"], "lat": 35.6144, "lon": 139.1907, "type": "mixed", "tags": ["rides", "lights", "park"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 2, "stroller": true, "base": 0.5, "cost_vi": "~2.000–5.000¥", "duration_h": 6,
+      "fees": {"adult": 3500, "child": 2800, "free_under": 3, "child_max": 11, "note_vi": "vé vào + vài trò chơi"}, "transit_extra": {"adult": 220, "child": 110}, "parking": 1500,
       "seasons": [
         {"from": "11-01", "to": "04-05", "note_vi": "Đèn Illumillion (buổi tối)"}
       ], "url": "https://www.sagamiko-resort.jp/" },
     {"id": "yomiuriland", "name_vi": "Yomiuriland", "name_jp": "よみうりランド", "aliases": ["yomiuriland", "yomiuri"], "lat": 35.6253, "lon": 139.5175, "type": "mixed", "tags": ["rides", "lights"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 2, "stroller": true, "base": 0.55, "cost_vi": "~2.000–6.000¥", "duration_h": 6,
+      "fees": {"adult": 5800, "child": 4300, "free_under": 3, "child_max": 11, "note_vi": "vé chơi cả ngày"}, "parking": 2000,
       "seasons": [
         {"from": "10-15", "to": "02-28", "note_vi": "Đèn Jewellumination"}
       ], "url": "https://www.yomiuriland.com/" },
     {"id": "chichibu", "name_vi": "Chichibu", "name_jp": "秩父", "aliases": ["chichibu"], "lat": 35.9916, "lon": 139.0855, "type": "outdoor", "tags": ["flowers", "culture", "scenery", "onsen"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 3, "stroller": false, "base": 0.4, "cost_vi": "Tàu Seibu ~800¥", "duration_h": 7,
+      "fees": {"adult": 0, "child": 0, "free_under": 0, "child_max": 11, "note_vi": "dạo phố/đền miễn phí"}, "parking": 500,
       "seasons": [
         {"from": "04-15", "to": "05-05", "note_vi": "Đồi hoa chi anh (shibazakura)"},
         {"from": "12-02", "to": "12-03", "note_vi": "Lễ hội đêm Chichibu Yomatsuri"},
         {"from": "01-10", "to": "02-20", "note_vi": "Thác băng (tsurara)"}
       ], "url": "https://navi.city.chichibu.lg.jp/" },
     {"id": "nagatoro", "name_vi": "Nagatoro", "name_jp": "長瀞", "aliases": ["nagatoro"], "lat": 36.1036, "lon": 139.1112, "type": "outdoor", "tags": ["water", "scenery", "flowers"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 4, "stroller": false, "base": 0.4, "cost_vi": "Thuyền ~1.800¥", "duration_h": 7,
+      "fees": {"adult": 1800, "child": 900, "free_under": 3, "child_max": 11, "note_vi": "thuyền Nagatoro"}, "parking": 500,
       "seasons": [
         {"from": "07-01", "to": "08-31", "note_vi": "Đi thuyền / rafting"},
         {"from": "11-05", "to": "11-25", "note_vi": "Lá đỏ"}
       ], "url": "https://www.nagatoro.gr.jp/" },
     {"id": "kawagoe", "name_vi": "Phố cổ Kawagoe", "name_jp": "川越", "aliases": ["kawagoe"], "lat": 35.9251, "lon": 139.4858, "type": "mixed", "tags": ["culture"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.55, "cost_vi": "Ăn vặt phố cổ", "duration_h": 5,
+      "fees": {"adult": 0, "child": 0, "free_under": 0, "child_max": 11, "note_vi": "dạo phố miễn phí (chưa gồm ăn vặt)"}, "parking": 1000,
       "seasons": [
         {"from": "07-01", "to": "09-07", "note_vi": "Chuông gió đền Hikawa"},
         {"from": "10-15", "to": "10-25", "note_vi": "Lễ hội Kawagoe"}
       ], "url": "https://www.koedo.or.jp/" },
     {"id": "miraikan", "name_vi": "Bảo tàng Miraikan (Odaiba)", "name_jp": "日本科学未来館", "aliases": ["miraikan", "odaiba"], "lat": 35.619, "lon": 139.7766, "type": "indoor", "tags": ["indoor", "learning"], "mountain": false, "fuji_view": false, "popularity": 1, "kid_min_age": 4, "stroller": true, "base": 0.6, "cost_vi": "630¥; trẻ em 210¥", "duration_h": 4,
+      "fees": {"adult": 630, "child": 210, "free_under": 6, "child_max": 18, "note_vi": "triển lãm thường trực"}, "parking": 1000,
       "seasons": [], "url": "https://www.miraikan.jst.go.jp/" },
     {"id": "shinagawa-aquarium", "name_vi": "Thủy cung Shinagawa", "name_jp": "しながわ水族館", "aliases": ["shinagawa", "thuy cung shinagawa"], "lat": 35.5886, "lon": 139.7383, "type": "indoor", "tags": ["indoor", "animals"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.6, "cost_vi": "1.350¥; trẻ em 600¥", "duration_h": 3,
+      "fees": {"adult": 1350, "child": 600, "free_under": 4, "child_max": 14, "note_vi": "vé vào"}, "parking": 1000,
       "seasons": [], "url": "https://www.aquarium.gr.jp/" },
     {"id": "mother-farm", "name_vi": "Mother Farm (Chiba)", "name_jp": "マザー牧場", "aliases": ["mother farm", "motherfarm"], "lat": 35.2453, "lon": 139.9374, "type": "outdoor", "tags": ["animals", "park", "flowers"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.5, "cost_vi": "1.500¥; trẻ em 800¥", "duration_h": 6,
+      "fees": {"adult": 1500, "child": 800, "free_under": 4, "child_max": 11, "note_vi": "vé vào"}, "transit_extra": {"adult": 1500, "child": 750}, "parking": 1000,
       "seasons": [
         {"from": "01-10", "to": "05-10", "note_vi": "Hái dâu tây"},
         {"from": "03-01", "to": "04-10", "note_vi": "Đồi hoa cải vàng"}
       ], "url": "https://www.motherfarm.co.jp/" },
     {"id": "jindai", "name_vi": "Vườn thực vật Jindai", "name_jp": "神代植物公園", "aliases": ["jindai", "jindaiji"], "lat": 35.6694, "lon": 139.5486, "type": "outdoor", "tags": ["park", "flowers"], "mountain": false, "fuji_view": false, "popularity": 1, "kid_min_age": 0, "stroller": true, "base": 0.45, "cost_vi": "500¥; trẻ em miễn phí", "duration_h": 3,
+      "fees": {"adult": 500, "child": 0, "free_under": 0, "child_max": 12, "note_vi": "vé vào; tiểu học trở xuống miễn phí"}, "parking": 500,
       "seasons": [
         {"from": "03-25", "to": "04-05", "note_vi": "Anh đào"},
         {"from": "05-10", "to": "06-05", "note_vi": "Hoa hồng"},
         {"from": "10-10", "to": "11-05", "note_vi": "Hoa hồng thu"}
       ], "url": "https://www.tokyo-park.or.jp/park/jindai/" },
     {"id": "ashikaga", "name_vi": "Ashikaga Flower Park", "name_jp": "あしかがフラワーパーク", "aliases": ["ashikaga"], "lat": 36.3156, "lon": 139.5199, "type": "outdoor", "tags": ["flowers", "lights"], "mountain": false, "fuji_view": false, "popularity": 3, "kid_min_age": 0, "stroller": true, "base": 0.4, "cost_vi": "~1.000–2.000¥ tùy mùa", "duration_h": 4,
+      "fees": {"adult": 1300, "child": 700, "free_under": 6, "child_max": 11, "note_vi": "vé vào (đổi theo mùa)"}, "parking": 0,
       "seasons": [
         {"from": "04-15", "to": "05-15", "note_vi": "Hoa tử đằng"},
         {"from": "10-20", "to": "02-10", "note_vi": "Đèn Flower Fantasy"}
       ], "url": "https://www.ashikaga.co.jp/" },
     {"id": "minatomirai", "name_vi": "Yokohama Minato Mirai", "name_jp": "みなとみらい", "aliases": ["minato mirai", "minatomirai", "yokohama"], "lat": 35.4545, "lon": 139.6317, "type": "mixed", "tags": ["culture", "lights", "learning", "scenery"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.6, "cost_vi": "Bảo tàng Cup Noodles 500¥", "duration_h": 6,
+      "fees": {"adult": 500, "child": 0, "free_under": 0, "child_max": 18, "note_vi": "bảo tàng Cup Noodles"}, "parking": 1500,
       "seasons": [
         {"from": "11-25", "to": "12-25", "note_vi": "Chợ Giáng sinh Akarenga"}
       ], "url": "https://www.welcome.city.yokohama.jp/" },
     {"id": "kodomonokuni", "name_vi": "Kodomo no Kuni", "name_jp": "こどもの国", "aliases": ["kodomo no kuni", "kodomonokuni"], "lat": 35.5527, "lon": 139.4893, "type": "outdoor", "tags": ["park", "animals", "rides"], "mountain": false, "fuji_view": false, "popularity": 2, "kid_min_age": 0, "stroller": true, "base": 0.55, "cost_vi": "600¥; trẻ em 100–200¥", "duration_h": 5,
+      "fees": {"adult": 600, "child": 200, "free_under": 3, "child_max": 14, "note_vi": "vé vào"}, "parking": 1000,
       "seasons": [
         {"from": "03-25", "to": "04-10", "note_vi": "Anh đào"}
       ], "url": "https://www.kodomonokuni.org/" }

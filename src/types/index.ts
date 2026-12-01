@@ -1,4 +1,4 @@
-import type { OutingPrefs } from '../server/outing/types.ts';
+import type { Household, OutingPrefs } from '../server/outing/types.ts';
 export type DocType =
   | 'otayori'      // お便り (Thông báo trường / nhà trẻ)
   | 'nenkan_yotei' // 年間行事予定表 (Lịch năm học)
@@ -107,6 +107,8 @@ export interface Family {
   outing_weekly?: boolean;
   /** "đi chơi <sở thích>": this weekend's wishes (expire after the weekend). */
   outing_prefs?: OutingPrefs;
+  /** "đi chơi 2 lớn 2 bé 3, 6 tuổi, ô tô": who goes and how, for the cost estimate (kept until changed). */
+  outing_household?: Partial<Household>;
   /** Where the family lives, to town level (町丁目). Shared by the waste module and the policy newsletter. No coordinates, no street number. */
   region?: FamilyRegion;
   /** Waste/lookup questions this month (own counter: they don't use the paper quota). */

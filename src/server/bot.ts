@@ -19,7 +19,8 @@ import { ExtractedDocument, Family, FamilyRegion, OutingRunResult, Translation }
 import { OutingPlanner } from './outing/planner.ts';
 import { lineText } from './outing/report.ts';
 import { describePrefs, KeywordPrefsParser, prefsActive, PrefsParser } from './outing/prefs.ts';
-import { OutingPlan, OutingPrefs, PREF_TAG_VI } from './outing/types.ts';
+import { Household, OutingPlan, OutingPrefs, PREF_TAG_VI } from './outing/types.ts';
+import { householdLabel } from './outing/cost.ts';
 import { answerGomi, GomiDeps } from './lens/gomi/core.ts';
 import { GomiInput, MockRecognizer } from './lens/gomi/recognize.ts';
 import { areaRows } from './lens/gomi/schedule.ts';
@@ -63,6 +64,25 @@ export function formatTranslation(t: Translation, quick: QuickItem[]): LineMessa
   }
   return chunks.map((c, i) => text(c, i === chunks.length - 1 ? quick : undefined));
 }
+
+/** Tap-to-ask buttons under every outing message (sent as the family's own text → same parser). */
+export function outingQuick(hasPrefs: boolean): QuickItem[] {
+  const q: QuickItem[] = [
+    { label: '🌳 Công viên', text: 'đi chơi công viên' },
+    { label: '🏠 Trong nhà', text: 'đi chơi trong nhà' },
+    { label: '🗻 Ngắm cảnh', text: 'đi chơi ngắm cảnh' },
+    { label: '🐼 Động vật', text: 'đi chơi động vật' },
+    { label: '🎢 Khu vui chơi', text: 'đi chơi khu vui chơi' },
+    { label: '🪙 Tiết kiệm', text: 'đi chơi tiết kiệm' },
+    { label: '📍 Gần nhà', text: 'đi chơi gần nhà' },
+    { label: '🚗 Đi ô tô', text: 'đi chơi ô tô' },
+    { label: '🚃 Đi tàu', text: 'đi chơi đi tàu' },
+  ];
+  if (hasPrefs) q.push({ label: '🧹 Bỏ sở thích', text: 'đi chơi xóa' });
+  return q;
+}
+
+const fullHousehold = (h?: Partial<Household>): Household => ({ adults: h?.adults ?? 2, kids: h?.kids ?? [5], car: h?.car ?? false });
 
 export type IngestResult =
   | { kind: 'blocked'; message: string }
@@ -313,10 +333,10 @@ export class Bot {
   }
 
   /** Plan for one area. Web research only when the admin allows it and the monthly AI budget has room. */
-  async outingPlan(home: string, research: boolean | 'cached', prefs?: OutingPrefs) {
+  async outingPlan(home: string, research: boolean | 'cached', prefs?: OutingPrefs, household?: Partial<Household>) {
     const settings = await this.repo.getSettings();
     const allowed = settings.outing_research_enabled && (research === 'cached' || await this.withinBudget());
-    const plan = await this.outing.plan({ home, research: allowed ? research : false, prefs });
+    const plan = await this.outing.plan({ home, research: allowed ? research : false, prefs, adults: household?.adults, kids: household?.kids, car: household?.car });
     if (plan.research?.cost_usd) await this.recordUsage(jstMonth(this.now()), { cost_usd: plan.research.cost_usd });
     if (plan.research_error) await this.services.logError('system', 'OUTING_RESEARCH', plan.research_error);
     return plan;
@@ -366,14 +386,15 @@ export class Bot {
         if ((await this.repo.getUsage(month)).push_messages >= this.cfg.pushLimit - PUSH_RESERVE) { result.skipped_quota++; continue; }
         // A family that told us what it wants this week gets its own plan (+ its own research).
         let mine: OutingPlan = plan;
-        if (prefsActive(f.outing_prefs, jstDate(now))) {
+        const wishes = prefsActive(f.outing_prefs, jstDate(now)) ? f.outing_prefs : undefined;
+        if (wishes || f.outing_household) {
           try {
-            mine = await this.outingPlan(home, true, f.outing_prefs);
+            mine = await this.outingPlan(home, true, wishes, f.outing_household);
             result.cost_usd += mine.research?.cost_usd || 0;
-            result.personal = (result.personal || 0) + 1;
+            if (wishes) result.personal = (result.personal || 0) + 1;
           } catch { mine = plan; }
         }
-        if (await this.line.push(f.line_chat_id, [text(lineText(mine) + footer)]).catch(() => false)) {
+        if (await this.line.push(f.line_chat_id, [text(lineText(mine) + footer, outingQuick(!!wishes))]).catch(() => false)) {
           await this.recordUsage(month, { push_messages: 1 });
           result.sent++;
         } else result.errors++;
@@ -393,7 +414,7 @@ export class Bot {
     if (t === 'di choi xoa' || t === 'di choi xoa so thich') {
       family.outing_prefs = undefined;
       await this.repo.saveFamily(family);
-      return this.reply(ev, [text('🧹 Đã xóa sở thích tuần này. Gợi ý quay về theo thời tiết & mùa.')]);
+      return this.reply(ev, [text('🧹 Đã xóa sở thích tuần này. Gợi ý quay về theo thời tiết & mùa.', outingQuick(false))]);
     }
     if (t === 'di choi bat' || t === 'di choi tat') {
       family.outing_weekly = t.endsWith(' bat');
@@ -412,19 +433,29 @@ export class Bot {
         const weekend = await this.outing.upcomingWeekend();
         const parsed = await this.prefsParser.parse(arg, { spots: this.outing.spots, home: await this.outing.resolveHome(home) });
         if (parsed.cost_usd) await this.recordUsage(jstMonth(this.now()), { cost_usd: parsed.cost_usd });
-        if (!parsed.tags.length && !parsed.places.length && !parsed.days) {
-          return this.reply(ev, [text(`🤔 Mình chưa hiểu "${arg.slice(0, 40)}". Thử: "đi chơi công viên", "đi chơi trong nhà", "đi chơi ngắm cảnh, chủ nhật", "đi chơi Takao, Kawaguchiko".`)]);
+        const { household, cost_usd: _c, ...wish } = parsed;
+        const hasWish = wish.tags.length || wish.places.length || wish.days || wish.budget_yen;
+        if (!hasWish && !household) {
+          return this.reply(ev, [text(`🤔 Mình chưa hiểu "${arg.slice(0, 40)}". Thử: "đi chơi công viên", "đi chơi trong nhà", "đi chơi ngắm cảnh, chủ nhật", "đi chơi Takao", "đi chơi dưới 1 man", "đi chơi 2 lớn 2 bé 3, 6 tuổi".`, outingQuick(false))]);
         }
-        family.outing_prefs = { ...parsed, text: arg.slice(0, 120), until: weekend[weekend.length - 1], set_at: this.now().toISOString(), research_runs: 0 };
-        delete (family.outing_prefs as { cost_usd?: number }).cost_usd;
+        if (household) {
+          // Who goes / car: kept until changed (not just this weekend).
+          family.outing_household = { ...family.outing_household, ...household };
+          head += `👨‍👩‍👧 Đã lưu: ${householdLabel(fullHousehold(family.outing_household))}\n`;
+        }
+        if (hasWish) {
+          family.outing_prefs = { ...wish, text: arg.slice(0, 120), until: weekend[weekend.length - 1], set_at: this.now().toISOString(), research_runs: 0 };
+          head += `✅ Đã ghi cho cuối tuần này: ${describePrefs(family.outing_prefs, PREF_TAG_VI)}\n(Gõ "đi chơi xóa" để bỏ.)\n`;
+        }
         await this.repo.saveFamily(family);
-        head = `✅ Đã ghi cho cuối tuần này: ${describePrefs(family.outing_prefs, PREF_TAG_VI)}\n(Gõ "đi chơi xóa" để bỏ.)\n\n`;
+        head += '\n';
       }
       const prefs = prefsActive(family.outing_prefs, today) ? family.outing_prefs : undefined;
-      const plan = await this.outingPlan(home, 'cached', prefs);
+      const plan = await this.outingPlan(home, 'cached', prefs, family.outing_household);
       let note = family.outing_weekly === false ? '\n\nNhận gợi ý mỗi thứ Sáu: gõ "đi chơi bật".' : '';
-      if (prefs && arg) note += await this.planPersonalResearch(family, home, prefs, plan, settings);
-      return this.reply(ev, [text(head + lineText(plan) + note)]);
+      if (prefs && arg && (prefs.tags.length || prefs.places.length)) note += await this.planPersonalResearch(family, home, prefs, plan, settings);
+      if (!family.outing_household) note += '\n\n👨‍👩‍👧 Chi phí đang tính cho 2 người lớn + 1 bé. Gõ ví dụ "đi chơi 2 lớn 2 bé 3, 6 tuổi" (thêm "ô tô" nếu đi xe) để tính đúng nhà mình.';
+      return this.reply(ev, [text(head + lineText(plan) + note, outingQuick(!!prefs))]);
     } catch (err) {
       await this.services.logError(family.family_id, 'OUTING_PLAN', String((err as Error)?.message || err).slice(0, 300));
       return this.reply(ev, [text('😥 Chưa lấy được dự báo thời tiết lúc này. Bạn thử lại sau ít phút nhé.')]);
@@ -451,9 +482,9 @@ export class Bot {
     await this.repo.saveFamily(family);
     const chatId = family.line_chat_id;
     this.runOutingJob(async () => {
-      const fresh = await this.outingPlan(home, true, prefs);
+      const fresh = await this.outingPlan(home, true, prefs, family.outing_household);
       if (!fresh.research) return; // research failed: the reply already had a plan
-      if (await this.line.push(chatId, [text(`🔎 Đã tìm thêm theo ý bạn:\n\n${lineText(fresh)}`)]).catch(() => false)) {
+      if (await this.line.push(chatId, [text(`🔎 Đã tìm thêm theo ý bạn:\n\n${lineText(fresh)}`, outingQuick(true))]).catch(() => false)) {
         await this.recordUsage(jstMonth(this.now()), { push_messages: 1 });
       }
     });

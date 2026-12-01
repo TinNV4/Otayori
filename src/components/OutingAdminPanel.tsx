@@ -20,18 +20,19 @@ interface Preview {
   dates: string[];
   text: string;
   research: { model: string; cost_usd: number; web_searches: number } | null;
-  top: Array<{ id: string; name_vi: string; date: string; total: number; travel_min: number; parts: Record<Part, number> }>;
+  top: Array<{ id: string; name_vi: string; date: string; total: number; travel_min: number; cost_yen?: number; parts: Record<Part, number> }>;
 }
 
-type Part = 'weather' | 'season' | 'travel' | 'kids' | 'crowd' | 'events' | 'prefs';
+type Part = 'weather' | 'season' | 'travel' | 'cost' | 'kids' | 'crowd' | 'events' | 'prefs';
 const PARTS: Array<{ key: Part; label: string; color: string }> = [
   { key: 'weather', label: 'Thời tiết', color: 'var(--viz-1, #257de0)' },
   { key: 'season', label: 'Mùa', color: 'var(--viz-2, #f47230)' },
   { key: 'travel', label: 'Gần', color: 'var(--viz-3, #00b894)' },
-  { key: 'kids', label: 'Hợp trẻ', color: 'var(--viz-4, #f2a600)' },
-  { key: 'crowd', label: 'Vắng', color: 'var(--viz-5, #ee7fac)' },
-  { key: 'events', label: 'Sự kiện', color: 'var(--viz-6, #008a17)' },
-  { key: 'prefs', label: 'Sở thích', color: 'var(--viz-7, #6a4ce2)' },
+  { key: 'cost', label: 'Rẻ', color: 'var(--viz-4, #f2a600)' },
+  { key: 'kids', label: 'Hợp trẻ', color: 'var(--viz-5, #ee7fac)' },
+  { key: 'crowd', label: 'Vắng', color: 'var(--viz-6, #008a17)' },
+  { key: 'events', label: 'Sự kiện', color: 'var(--viz-7, #6a4ce2)' },
+  { key: 'prefs', label: 'Sở thích', color: 'var(--viz-8, #ec4647)' },
 ];
 
 const fmtDateTime = (iso?: string) => {
@@ -52,7 +53,7 @@ const ScoreBars: React.FC<{ top: Preview['top'] }> = ({ top }) => (
     {top.slice(0, 6).map((s) => (
       <div key={s.id} title={PARTS.map((p) => `${p.label} ${(s.parts[p.key] ?? 0).toFixed(2)}`).join(' · ')}>
         <div className="flex items-baseline justify-between text-footnote">
-          <span className="truncate">{s.name_vi} · {dow(s.date)} · ~{s.travel_min}′</span>
+          <span className="truncate">{s.name_vi} · {dow(s.date)} · ~{s.travel_min}′{s.cost_yen ? ` · ~${s.cost_yen.toLocaleString('ja-JP')}¥` : ''}</span>
           <span className="font-semibold tabular-nums">{Math.round(s.total * 100)}</span>
         </div>
         <div className="mt-1 flex h-2 gap-[2px] overflow-hidden rounded-full bg-sunken">

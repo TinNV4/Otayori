@@ -20,6 +20,9 @@ const PRICE: Record<string, { input: number; output: number }> = {
   'claude-sonnet-5-5': { input: 2, output: 10 },
 };
 const SEARCH_USD = 0.01;
+/** Web searches per run: the shared city run checks ~8 places; a family's own run only its wishes + a few. */
+const MAX_SEARCHES = Number(process.env.OUTING_MAX_SEARCHES || 8);
+const MAX_SEARCHES_PERSONAL = Number(process.env.OUTING_MAX_SEARCHES_PERSONAL || 4);
 
 export interface ResearchInput {
   areaLabel: string;
@@ -131,7 +134,7 @@ export class ClaudeOutingResearcher implements OutingResearcher {
         system: SYSTEM,
         messages,
         tools: [{
-          type: 'web_search_20260209', name: 'web_search', max_uses: 8,
+          type: 'web_search_20260209', name: 'web_search', max_uses: input.wishes ? MAX_SEARCHES_PERSONAL : MAX_SEARCHES,
           user_location: { type: 'approximate', country: 'JP', timezone: 'Asia/Tokyo' },
         }],
         output_config: { effort: 'medium' },

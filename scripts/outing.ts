@@ -10,6 +10,8 @@
  *   npm run outing -- --line                          # print the LINE message
  *   npm run outing -- --json
  *   npm run outing -- --want "công viên, Takao, chủ nhật"   # this week's wishes, like "đi chơi <...>" in LINE
+ *   npm run outing -- --adults 2 --kids 3,6 --car         # who goes / by car → trip cost estimate
+ *   npm run outing -- --want "dưới 1 man, 2 lớn 2 bé 3 và 6 tuổi"   # budget + household in words
  *
  * --research needs ANTHROPIC_API_KEY (+ ANTHROPIC_WORKSPACE_ID for an organization-level key); results are cached
  * per area+weekend(+wishes) in .data/outing/. --want uses Claude to read the text when a key is set, keywords otherwise.
@@ -44,20 +46,24 @@ async function main() {
   const homeArg = flag('home') || process.env.OUTING_HOME || '東京都府中市';
   const want = flag('want');
   let prefs;
+  let household: { adults?: number; kids?: number[]; car?: boolean } = {};
   if (want) {
     const parser = process.env.ANTHROPIC_API_KEY ? new ClaudePrefsParser(process.env.ANTHROPIC_API_KEY) : new KeywordPrefsParser();
     const home = await planner.resolveHome(homeArg);
     const parsed = await parser.parse(want, { spots: planner.spots, home })
       .catch(err => { console.error(`⚠️ Không đọc được sở thích bằng AI (${hint(err)}) — dùng từ khóa.`); return new KeywordPrefsParser().parse(want, { spots: planner.spots }); });
     const weekend = await planner.upcomingWeekend(flag('date'));
-    const { cost_usd, ...rest } = parsed;
+    const { cost_usd, household: hh, ...rest } = parsed;
+    household = hh || {};
     prefs = { ...rest, text: want, until: weekend[weekend.length - 1], set_at: new Date().toISOString() };
     console.log(`Đọc sở thích: ${JSON.stringify(rest)}${cost_usd ? ` · $${cost_usd.toFixed(4)}` : ''}\n`);
   }
   const plan = await planner.plan({
     home: homeArg,
     prefs,
-    kids: (flag('kids') || '').split(',').filter(Boolean).map(Number).filter(n => Number.isFinite(n)),
+    kids: flag('kids') ? flag('kids')!.split(',').filter(Boolean).map(Number).filter(n => Number.isFinite(n)) : household.kids,
+    adults: flag('adults') ? Number(flag('adults')) : household.adults,
+    car: has('car') || household.car,
     maxMinutes: Number(flag('max-min') || 150),
     start: flag('date'),
     research: wantResearch,

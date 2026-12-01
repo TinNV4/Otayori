@@ -637,7 +637,7 @@ export function createApp(deps: AppDeps) {
       const plan = await bot.outingPlan(home, req.body?.research === true ? true : 'cached');
       res.json({
         home: plan.home.label, dates: plan.dates, text: lineText(plan), research: plan.research || null,
-        top: plan.ranked.slice(0, 8).map(r => ({ id: r.spot.id, name_vi: r.spot.name_vi, date: r.date, total: r.total, parts: r.parts, travel_min: r.travel_min })),
+        top: plan.ranked.slice(0, 8).map(r => ({ id: r.spot.id, name_vi: r.spot.name_vi, date: r.date, total: r.total, parts: r.parts, travel_min: r.travel_min, cost_yen: r.cost.total })),
       });
     } catch (err) {
       res.status(502).json({ error: String((err as Error)?.message || err).slice(0, 200) });

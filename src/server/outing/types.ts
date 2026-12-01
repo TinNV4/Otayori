@@ -31,18 +31,47 @@ export interface Spot {
   /** Season score outside any window (indoor/all-year places sit higher). */
   base: number;
   cost_vi: string;
+  /** What a family pays there (yen; entry + the main ride). Missing for places outside the catalog. */
+  fees?: { adult: number; child: number; free_under: number; child_max: number; note_vi?: string };
+  /** Per person, one way, on top of the distance-based fare (private lines, in-area loops). */
+  transit_extra?: { adult: number; child: number };
+  /** Per car per day. */
+  parking?: number;
   duration_h: number;
   seasons: SeasonWindow[];
   url: string;
 }
 
-export const PREF_TAGS = ['park', 'indoor', 'scenery', 'mountain', 'water', 'animals', 'rides', 'onsen', 'lights', 'flowers', 'culture', 'learning', 'near'] as const;
+export const PREF_TAGS = ['park', 'indoor', 'scenery', 'mountain', 'water', 'animals', 'rides', 'onsen', 'lights', 'flowers', 'culture', 'learning', 'near', 'cheap'] as const;
 export type PrefTag = (typeof PREF_TAGS)[number];
 
 export const PREF_TAG_VI: Record<PrefTag, string> = {
   park: 'công viên', indoor: 'trong nhà', scenery: 'ngắm cảnh', mountain: 'leo núi', water: 'biển/hồ/suối', animals: 'động vật',
-  rides: 'khu vui chơi', onsen: 'onsen', lights: 'ngắm đèn', flowers: 'hoa/lá', culture: 'phố cổ/ăn uống', learning: 'bảo tàng', near: 'gần nhà',
+  rides: 'khu vui chơi', onsen: 'onsen', lights: 'ngắm đèn', flowers: 'hoa/lá', culture: 'phố cổ/ăn uống', learning: 'bảo tàng', near: 'gần nhà', cheap: 'tiết kiệm',
 };
+
+/** Who goes and how (kept on the family; used for the cost estimate). */
+export interface Household {
+  adults: number;
+  /** Kids' ages. */
+  kids: number[];
+  /** Goes by car (fuel + tolls + parking) instead of train. */
+  car: boolean;
+}
+
+export const DEFAULT_HOUSEHOLD: Household = { adults: 2, kids: [5], car: false };
+
+export interface CostEstimate {
+  /** Round trip for everyone (train fares, or fuel + tolls + parking). */
+  transport: number;
+  /** Entry / rides; null when unknown (place outside the catalog). */
+  tickets: number | null;
+  /** Lunch for everyone (rough, same everywhere). */
+  food: number;
+  total: number;
+  mode: 'train' | 'car';
+  tickets_note?: string;
+}
 
 /** A place a family wants to go this weekend. */
 export interface WishPlace {
@@ -71,6 +100,8 @@ export interface OutingPrefs {
   set_at: string;
   /** Web research runs started for these prefs (capped per weekend). */
   research_runs?: number;
+  /** "dưới 10.000 yên": max for the whole family, yen. */
+  budget_yen?: number;
 }
 
 export interface Home {
@@ -126,6 +157,8 @@ export interface ScoreParts {
   kids: number;
   crowd: number;
   events: number;
+  /** Cheaper day out = higher (whole family, estimated). */
+  cost: number;
   /** Matches what the family asked for this week. */
   prefs: number;
 }
@@ -137,6 +170,7 @@ export interface ScoredDay {
   parts: ScoreParts;
   weather?: DayWeather;
   travel_min: number;
+  cost: CostEstimate;
   season_note?: string;
   reasons: string[];
   warnings: string[];
@@ -146,6 +180,9 @@ export interface ScoredDay {
 export interface OutingProfile {
   /** Kids' ages; empty = no kid filter. */
   kids: number[];
+  /** Adults + car, for the cost estimate (kids above are used too). */
+  adults?: number;
+  car?: boolean;
   /** Skip spots further than this (door-to-door minutes, one way). */
   maxMinutes: number;
 }
@@ -168,5 +205,7 @@ export interface OutingPlan {
   prefs?: OutingPrefs;
   /** Wished places we could not locate (shown as a note). */
   unplaced?: string[];
+  /** Who the cost estimate is for. */
+  household: Household;
   generated_at: string;
 }
