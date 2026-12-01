@@ -21,6 +21,8 @@ import { loadCityInfo } from '../src/server/lens/cityinfo.ts';
 import { familyIdForChat } from '../src/server/service.ts';
 import { activate, ev, group, lastText, setup, textEv, testConfig } from './helpers.ts';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
 
 const NOW = new Date('2026-10-28T00:00:00Z'); // Wednesday, the 4th Wednesday of October 2026
 
@@ -317,7 +319,8 @@ describe('scheduleFromStore + city info file', () => {
     expect(b.rows('99999')).toEqual([]);
   });
   it('city info must say where it comes from', () => {
-    const f = '/tmp/claude-0/city-info-test.json';
+    // System temp dir (works on CI, macOS, Windows) — not a path that only exists on one machine.
+    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'city-info-')), 'city-info-test.json');
     fs.writeFileSync(f, JSON.stringify({ '13118': { sodai_booking_url: 'https://c.example/x' } }));
     expect(() => loadCityInfo(f)).toThrow(/source_url.*updated_at/);
     fs.writeFileSync(f, JSON.stringify({ '13118': { sodai_booking_url: 'http://c.example/x', source_url: 'https://c.example', updated_at: '2026-09-01' } }));
