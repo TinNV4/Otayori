@@ -15,7 +15,9 @@ import { jstDate, jstMonth } from './time.ts';
 import { MockPolicyAnalyzer, PolicyAnalyzer } from './policy/analyzer.ts';
 import { PolicyService } from './policy/service.ts';
 import { PageFetcher } from './policy/fetch.ts';
-import { ExtractedDocument, Family, FamilyRegion, Translation } from '../types/index.ts';
+import { ExtractedDocument, Family, FamilyRegion, OutingRunResult, Translation } from '../types/index.ts';
+import { OutingPlanner } from './outing/planner.ts';
+import { lineText } from './outing/report.ts';
 import { answerGomi, GomiDeps } from './lens/gomi/core.ts';
 import { GomiInput, MockRecognizer } from './lens/gomi/recognize.ts';
 import { areaRows } from './lens/gomi/schedule.ts';
@@ -149,12 +151,15 @@ export interface BotDeps {
   cities?: City[];
   /** Fallback for a location pin without a usable address (see REGION_GEOCODER). */
   geocoder?: Geocoder;
+  /** Weekend outing planner ("đi chơi"); weather/season/distance only when omitted. */
+  outing?: OutingPlanner;
 }
 
 export class Bot {
   readonly services: Services;
   readonly aggregator: PageAggregator;
   readonly policy: PolicyService;
+  readonly outing: OutingPlanner;
   private seenEvents: string[] = [];
   /** Chats that typed "dịch": the next photos are translated only (one-shot, expires). */
   private translateUntil = new Map<string, number>();
@@ -194,6 +199,7 @@ export class Bot {
       repo: deps.repo, cfg: deps.cfg, line: deps.line, analyzer: deps.policyAnalyzer || new MockPolicyAnalyzer(), fetchPage: deps.policyFetchPage,
       recordUsage: (m, d) => this.recordUsage(m, d), notify: (msg, link) => this.notifyAdmins(`🔔 [Admin] ${msg}`, link), now: this.now,
     });
+    this.outing = deps.outing || new OutingPlanner({ now: this.now });
     this.aggregator = new PageAggregator(deps.cfg.aggregationWindowMs, deps.cfg.maxPagesPerDoc, b => this.processBatch(b));
   }
 
@@ -287,6 +293,93 @@ export class Bot {
     }
     if (skippedQuota) await this.notifyAdmins(`🔔 [Admin] Nhắc sáng: bỏ qua ${skippedQuota} gia đình vì sắp hết quota tin LINE tháng này.`);
     return { sent, skippedQuota };
+  }
+
+  // ---------- weekend outing ("đi chơi") ----------
+  /** "東京都府中市" for the geocoder (city level only — never the 町丁目); null when no area is set. */
+  outingHome(family: Pick<Family, 'region'>): string | null {
+    const r = family.region;
+    if (!r) return null;
+    const city = this.cities.find(c => c.code === r.city_code);
+    return city ? `${city.prefecture_jp}${city.name_jp}` : r.city_name_jp || null;
+  }
+
+  /** Plan for one area. Web research only when the admin allows it and the monthly AI budget has room. */
+  async outingPlan(home: string, research: boolean | 'cached') {
+    const settings = await this.repo.getSettings();
+    const allowed = settings.outing_research_enabled && (research === 'cached' || await this.withinBudget());
+    const plan = await this.outing.plan({ home, research: allowed ? research : false });
+    if (plan.research?.cost_usd) await this.recordUsage(jstMonth(this.now()), { cost_usd: plan.research.cost_usd });
+    return plan;
+  }
+
+  /**
+   * Friday push: one plan per city (research shared by every family there), one message per family.
+   * Runs only when the admin switch is on (`force` = admin "send now"); keeps PUSH_RESERVE like the digest.
+   */
+  async sendWeeklyOutings(opts: { force?: boolean } = {}): Promise<OutingRunResult> {
+    const now = this.now();
+    const month = jstMonth(now);
+    const result: OutingRunResult = { at: now.toISOString(), weekend: [], sent: 0, skipped_quota: 0, skipped_no_region: 0, opted_out: 0, cities: 0, cost_usd: 0, errors: 0 };
+    if (!(await this.repo.getSettings()).outing_weekly_enabled && !opts.force) return { ...result, note: 'Tính năng đang tắt' };
+
+    const byHome = new Map<string, Family[]>();
+    for (const f of await this.repo.listFamilies()) {
+      if (f.status !== 'active') continue;
+      if (f.outing_weekly === false) { result.opted_out++; continue; }
+      const home = this.outingHome(f);
+      if (!home) { result.skipped_no_region++; continue; }
+      byHome.set(home, [...(byHome.get(home) || []), f]);
+    }
+    for (const [home, families] of byHome) {
+      let plan;
+      try {
+        plan = await this.outingPlan(home, true);
+      } catch (err) {
+        result.errors++;
+        await this.services.logError('system', 'OUTING_PLAN', String((err as Error)?.message || err).slice(0, 300));
+        continue;
+      }
+      result.cities++;
+      result.cost_usd += plan.research?.cost_usd || 0;
+      result.weekend = plan.dates;
+      const body = `${lineText(plan)}\n\nKhông muốn nhận tin này: gõ "đi chơi tắt".`;
+      for (const f of families) {
+        if ((await this.repo.getUsage(month)).push_messages >= this.cfg.pushLimit - PUSH_RESERVE) { result.skipped_quota++; continue; }
+        if (await this.line.push(f.line_chat_id, [text(body)]).catch(() => false)) {
+          await this.recordUsage(month, { push_messages: 1 });
+          result.sent++;
+        } else result.errors++;
+      }
+    }
+    result.cost_usd = Number(result.cost_usd.toFixed(4));
+    if (result.skipped_quota) await this.notifyAdmins(`🔔 [Admin] Đi chơi cuối tuần: bỏ qua ${result.skipped_quota} gia đình vì sắp hết quota tin LINE tháng này.`);
+    const settings = await this.repo.getSettings();
+    await this.repo.saveSettings({ ...settings, outing_last_run: result });
+    return result;
+  }
+
+  /** "đi chơi" = ideas now (reply, free; reuses this weekend's research if already paid) · "đi chơi bật/tắt" = weekly push for this family. */
+  private async outingCommand(ev: LineEvent, family: Family, t: string) {
+    const settings = await this.repo.getSettings();
+    if (t.endsWith(' bat') || t.endsWith(' tat')) {
+      family.outing_weekly = t.endsWith(' bat');
+      await this.repo.saveFamily(family);
+      const status = family.outing_weekly
+        ? `🗺️ Gợi ý đi chơi cuối tuần: ĐANG BẬT — chiều thứ Sáu mình gửi vài chỗ hợp thời tiết & mùa gần nhà.${settings.outing_weekly_enabled ? '' : '\n(Hiện quản trị viên đang tạm dừng gửi tự động; bạn vẫn gõ "đi chơi" để xem bất cứ lúc nào.)'}`
+        : '🗺️ Gợi ý đi chơi cuối tuần: ĐÃ TẮT. Gõ "đi chơi" để xem khi cần, "đi chơi bật" để nhận lại.';
+      return this.reply(ev, [text(status)]);
+    }
+    const home = this.outingHome(family);
+    if (!home) return this.reply(ev, [text('📍 Mình cần biết gia đình ở thành phố nào để gợi ý chỗ gần nhà.\nGõ: khu vực <tên thành phố> (vd: khu vực Fuchu) hoặc gửi vị trí LINE.')]);
+    try {
+      const plan = await this.outingPlan(home, 'cached');
+      const footer = family.outing_weekly === false ? '\n\nNhận gợi ý mỗi thứ Sáu: gõ "đi chơi bật".' : '';
+      return this.reply(ev, [text(lineText(plan) + footer)]);
+    } catch (err) {
+      await this.services.logError(family.family_id, 'OUTING_PLAN', String((err as Error)?.message || err).slice(0, 300));
+      return this.reply(ev, [text('😥 Chưa lấy được dự báo thời tiết lúc này. Bạn thử lại sau ít phút nhé.')]);
+    }
   }
 
   /** Drop everything kept in RAM for a family (chat context, pending suggestions, translate pages). */
@@ -514,6 +607,7 @@ export class Bot {
         '• "rác" rồi gửi ảnh/gõ tên đồ → loại rác & cách bỏ (vd: "rác pin sạc")\n' +
         '• "đi chợ" rồi chụp nhãn sản phẩm / gõ tên món (vd: "đi chợ phở bò") / gõ "thay rau răm"\n' +
         '• "lịch rác" → thêm lịch đổ rác của khu bạn vào lịch điện thoại (nhắc 20:00 tối hôm trước)\n' +
+        '• "đi chơi" → gợi ý chỗ đi cuối tuần gần nhà theo thời tiết & mùa · "đi chơi bật/tắt" → nhận mỗi thứ Sáu\n' +
         '• "khu vực" → đặt thành phố/khu để tra rác đúng nơi (gửi vị trí LINE hoặc gõ tên)\n' +
         '• "trạng thái" → hạn mức tháng này\n' +
         '• "đặt tên <tên>" → đổi tên gia đình\n' +
@@ -575,6 +669,7 @@ export class Bot {
       return this.reply(ev, await this.policy.chatReply(userId, family.chat_type === 'user', mode));
     }
     if (t === 'lich rac' || t === '/lichrac') return this.gomiCalendar(ev, family);
+    if (/^\/?di ?choi( bat| tat)?$/.test(t)) return this.outingCommand(ev, family, t.replace(/^\/?di ?choi/, 'di choi'));
     if (t === 'nhac sang bat' || t === 'nhac sang tat' || t === 'nhac sang') {
       if (t !== 'nhac sang') {
         family.daily_digest = t.endsWith('bat');

@@ -14,6 +14,7 @@ Chụp お便り, giấy 役所, form… gửi vào group LINE gia đình → bo
 | App trong LINE (LIFF): việc sắp tới, giấy tờ, sửa ngày, chụp giấy | CLI: mã mời, gia đình, chi phí (biểu đồ), dọn dữ liệu |
 | `/soạn`: soạn tin kính ngữ gửi cô giáo | Test đầy đủ + script deploy/setup chạy lại được |
 | Nhắc sáng 7:00 qua LINE (tự chọn bật) | |
+| **Gợi ý đi chơi cuối tuần**: `đi chơi` hoặc tin thứ Sáu — 3 chỗ gần nhà hợp thời tiết, mùa, sự kiện ([chi tiết](docs/outing-weekend.md)) | Bật/tắt gửi hằng tuần + AI tìm sự kiện, xem trước, gửi ngay (tab Tổng quan) |
 | **Bản tin chính sách cá nhân hóa**: tab "Chính sách" + `có gì mới` + push 🔴 + nhắc hạn visa, bằng lái, 住民税 + chấm đỏ rich menu ([chi tiết](docs/policy-newsletter.md)) | Đọc 8 nguồn chính thức → AI soạn nháp → **admin duyệt** mới gửi (`npm run policy`) |
 
 ## Kiến trúc
@@ -73,6 +74,7 @@ flowchart LR
 | *(gửi vị trí LINE)* · `khu vực` · `khu vực <tên thành phố> [町丁目]` | Đặt thành phố + khu (町丁目) để tra rác đúng nơi. Từ vị trí LINE bot **đề xuất** thành phố để bạn bấm xác nhận; không lưu tọa độ/số nhà |
 | `dịch` rồi gửi ảnh · `dịch <chữ Nhật>` | Chỉ dịch từng dòng (không lưu, không tính quota) |
 | `lịch` | Trang "Thêm vào lịch iPhone / Google" |
+| `đi chơi` · `đi chơi bật/tắt` | Gợi ý chỗ đi cuối tuần gần nhà (cần `khu vực`) · nhận/không nhận tin thứ Sáu 17:05 ([chi tiết](docs/outing-weekend.md)) |
 | `menu`, `?`, `@tên bot` | Hiện các nút bấm (trong group không có rich menu) |
 | `/soạn <tiếng Việt>` | Soạn tin kính ngữ gửi cô giáo + dịch ngược |
 | `trạng thái` · `đặt tên <tên>` · `nhắc sáng bật/tắt` | Quota · tên gia đình · nhắc 7:00 |
@@ -108,6 +110,7 @@ Cài đặt → **LINE Test Lab**: Join → Đồng ý → `BETA2026` → gửi 
 | `npm run data -- inspect <id> [--file x.csv]` · `sync <id>\|--all [--dry-run]` · `diff` · `publish` · `reject` · `rollback` · `status` · `check-links` | Master data (từ điển rác từ dữ liệu mở): xem file nguồn, đồng bộ, duyệt/rollback — xem `docs/design-lens-garbage-grocery.md` §5 |
 | `npm run lens -- "pin sạc" --city 12345` · `--file anh.jpg` | Thử module phân loại rác từ terminal (dùng Claude nếu có `ANTHROPIC_API_KEY`, không thì mock); đọc master data đã `publish` |
 | `npm run grocery -- check` · `list --status draft` · `verify <id> --table <t> --by <tên>` · `export` · `ask "phở bò"` | Duyệt bảng đi chợ (Claude soạn → admin kiểm → `verified`), xuất CSV để xem bằng bảng tính, thử câu trả lời |
+| `npm run outing -- --home 東京都府中市 [--kids 3,6] [--research] [--line] [--html]` | Thử gợi ý đi chơi cuối tuần: bảng điểm + biểu đồ, tin LINE, báo cáo HTML |
 | `npm run admin -- unknown [--top 30]` | Đồ người dùng hỏi mà từ điển thành phố chưa có (admin bổ sung) |
 | `npm run admin -- invite:create DOT1-HOA --max 5` | Tạo mã mời (`invite:list`, `invite:disable`) |
 | `npm run admin -- usage` | Biểu đồ chi phí / push / loại giấy / độ chính xác |

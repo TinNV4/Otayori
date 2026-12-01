@@ -6,6 +6,7 @@ import { apiFetch } from '../lib/api.ts';
 import { AdminMetrics, AuditLog, DOC_TYPES, DocType, Family, InviteCode, MonthlyUsage } from '../types/index.ts';
 import { Button, Chip, DocIcon, docKind, EmptyState, Group, Notice, Row, Section, Segmented, Switch, TextField, Toast } from './ui/kit.tsx';
 import { PolicyAdminPanel } from './PolicyAdminPanel.tsx';
+import { OutingAdminPanel } from './OutingAdminPanel.tsx';
 
 /**
  * Operator dashboard (admin LINE userIds only). Metadata only — never document content.
@@ -52,6 +53,8 @@ const AUDIT_LABEL: Record<string, string> = {
   ROTATE_ICS_TOKEN: 'Đổi link lịch',
   BOT_LEFT: 'Bot bị xóa khỏi nhóm',
   PURGE_LEFT_FAMILY: 'Xóa dữ liệu sau 7 ngày',
+  OUTING_SETTINGS: 'Cài đặt đi chơi cuối tuần',
+  OUTING_SEND_NOW: 'Gửi gợi ý đi chơi ngay',
 };
 
 /** Thin progress bar; turns warn/danger as it fills. */
@@ -81,7 +84,7 @@ const Kpi: React.FC<{ icon: LucideIcon; label: string; value: React.ReactNode; u
 );
 
 // ---------- overview ----------
-const Overview: React.FC<{ metrics: AdminMetrics; usage?: MonthlyUsage | null }> = ({ metrics: m, usage }) => {
+const Overview: React.FC<{ metrics: AdminMetrics; usage?: MonthlyUsage | null; onToast: (msg: string) => void }> = ({ metrics: m, usage, onToast }) => {
   const rated = m.thumbs_up + m.thumbs_down;
   const byType = DOC_TYPES.map((t) => [t, m.docs_by_type[t] || 0] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   const maxType = Math.max(1, ...byType.map(([, n]) => n));
@@ -102,6 +105,8 @@ const Overview: React.FC<{ metrics: AdminMetrics; usage?: MonthlyUsage | null }>
           </p>
         )}
       </Section>
+
+      <OutingAdminPanel onToast={onToast} />
 
       <Section title="Giấy đang lưu theo loại" footer={`${m.total_documents_processed} giấy · tự xóa sau 90 ngày`}>
         {byType.length === 0 ? (
@@ -187,6 +192,7 @@ const Families: React.FC<{ families: Family[]; onAction: (msg: string) => void }
                     <Chip tone={st.tone}>{st.label}</Chip>
                     <Chip tone={f.quota_used >= f.quota_limit ? 'danger' : 'neutral'}>{f.quota_used}/{f.quota_limit} giấy</Chip>
                     {f.daily_digest && <Chip tone="info">Nhắc sáng</Chip>}
+                    {f.outing_weekly === false && <Chip>Tắt đi chơi</Chip>}
                   </>
                 }
               />
@@ -362,7 +368,7 @@ export const AdminLIFFView: React.FC<AdminLIFFViewProps> = ({ initialTab, metric
         </button>
       </div>
 
-      {tab === 'overview' && <Overview metrics={metrics} usage={usage} />}
+      {tab === 'overview' && <Overview metrics={metrics} usage={usage} onToast={notify} />}
       {tab === 'families' && <Families families={families} onAction={notify} />}
       {tab === 'invites' && <Invites invites={inviteCodes} onAction={notify} />}
       {tab === 'policy' && <PolicyAdminPanel />}

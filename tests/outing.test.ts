@@ -1,0 +1,247 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { AddressInfo } from 'net';
+import type { Server } from 'http';
+import { activate, group, lastText, setup, textEv, testConfig } from './helpers.ts';
+import { familyIdForChat, makeInvite } from '../src/server/service.ts';
+import { City } from '../src/server/lens/regions.ts';
+import { OutingPlanner } from '../src/server/outing/planner.ts';
+import { inWindow, rankSpots } from '../src/server/outing/score.ts';
+import { loadSpots, weekendDates } from '../src/server/outing/signals.ts';
+import { extractJson, OutingResearcher, sanitizeResearch } from '../src/server/outing/research.ts';
+import { lineText } from '../src/server/outing/report.ts';
+import { DayWeather, Research } from '../src/server/outing/types.ts';
+import { createApp } from '../src/server/app.ts';
+import { MemoryRepo } from '../src/server/db/memory.ts';
+import { RecordingLineApi } from '../src/server/line.ts';
+import { MockExtractor } from '../src/server/extract.ts';
+import { TemplateComposer } from '../src/server/renraku.ts';
+
+const SPOTS = loadSpots();
+const THURSDAY = new Date('2026-12-03T03:00:00Z'); // 12:00 JST
+const FUCHU = { label: '東京都府中市', lat: 35.6694, lon: 139.4776 };
+const day = (date: string, over: Partial<DayWeather> = {}): DayWeather => ({ date, code: 1, tmax: 16, tmin: 6, pop: 0, cloud: 20, wind: 10, ...over });
+
+/** Offline stand-in for GSI / Open-Meteo / holidays-jp. */
+function fakeFetch(weather: (date: string) => Partial<DayWeather> = () => ({})) {
+  const calls: string[] = [];
+  const f = (async (input: string | URL) => {
+    const url = String(input);
+    calls.push(url);
+    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (url.includes('gsi.go.jp')) return json([{ geometry: { coordinates: [139.4776, 35.6694] }, properties: { title: '東京都府中市' } }]);
+    if (url.includes('holidays-jp')) return json({ '2027-01-11': '成人の日' });
+    const u = new URL(url);
+    const n = u.searchParams.get('latitude')!.split(',').length;
+    const start = u.searchParams.get('start_date')!;
+    const end = u.searchParams.get('end_date')!;
+    const dates: string[] = [];
+    for (let d = start; d <= end; d = new Date(Date.parse(`${d}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10)) dates.push(d);
+    const loc = () => {
+      const w = dates.map(d => day(d, weather(d)));
+      return { daily: {
+        time: dates, weather_code: w.map(x => x.code), temperature_2m_max: w.map(x => x.tmax), temperature_2m_min: w.map(x => x.tmin),
+        precipitation_probability_max: w.map(x => x.pop), cloud_cover_mean: w.map(x => x.cloud), wind_speed_10m_max: w.map(x => x.wind),
+      } };
+    };
+    return json(n === 1 ? loc() : Array.from({ length: n }, loc));
+  }) as typeof fetch;
+  return { f, calls };
+}
+
+class SpyResearcher implements OutingResearcher {
+  readonly enabled = true;
+  calls = 0;
+  constructor(private readonly result: Partial<Research>) {}
+  async research(): Promise<Research> {
+    this.calls++;
+    return { spots: {}, extras: [], model: 'spy', cost_usd: 0.05, searched_at: '', web_searches: 2, ...this.result };
+  }
+  async cached() { return null; }
+}
+
+describe('dates and seasons', () => {
+  it('picks the coming weekend and stretches it over a holiday Monday', () => {
+    expect(weekendDates('2026-12-03')).toEqual(['2026-12-05', '2026-12-06']);
+    expect(weekendDates('2026-12-06')).toEqual(['2026-12-06']); // Sunday: only today is left
+    expect(weekendDates('2027-01-07', { '2027-01-11': '成人の日' })).toEqual(['2027-01-09', '2027-01-10', '2027-01-11']);
+  });
+
+  it('handles season windows across New Year', () => {
+    const w = { from: '11-20', to: '02-28', note_vi: 'x' };
+    expect(inWindow('2027-01-15', w)).toBe(true);
+    expect(inWindow('2026-12-01', w)).toBe(true);
+    expect(inWindow('2026-06-01', w)).toBe(false);
+  });
+});
+
+describe('ranking', () => {
+  const rank = (w: Partial<DayWeather>, research?: Research) => rankSpots({
+    spots: SPOTS, dates: ['2026-12-05'], home: FUCHU, profile: { kids: [], maxMinutes: 150 }, holidays: {}, research,
+    weather: new Map(SPOTS.map(s => [s.id, [day('2026-12-05', w)]])),
+  }).ranked;
+
+  it('prefers indoor places when it pours and outdoor ones when it is sunny', () => {
+    expect(rank({ pop: 95, code: 63, cloud: 100 })[0].spot.type).toBe('indoor');
+    expect(rank({ pop: 0 })[0].spot.type).not.toBe('indoor');
+  });
+
+  it('drops spots beyond the travel limit', () => {
+    const near = rankSpots({ spots: SPOTS, dates: ['2026-12-05'], home: FUCHU, profile: { kids: [], maxMinutes: 45 }, holidays: {}, weather: new Map() }).ranked;
+    expect(near.length).toBeGreaterThan(0);
+    expect(near.every(s => s.travel_min <= 45)).toBe(true);
+    expect(near.some(s => s.spot.id === 'kawaguchiko')).toBe(false);
+  });
+
+  it('a closure found by research sinks the spot; an event lifts it', () => {
+    const base = rank({});
+    const top = base[0].spot.id;
+    const second = base[1].spot.id;
+    const research: Research = {
+      spots: {
+        [top]: { events: [], closures: [{ title_vi: 'Tạm đóng cửa bảo trì', kind: 'closure' }] },
+        [second]: { events: [{ title_vi: 'Lễ hội đèn', kind: 'festival' }], closures: [] },
+      },
+      extras: [], model: 't', cost_usd: 0, searched_at: '', web_searches: 0,
+    };
+    const after = rank({}, research);
+    expect(after[0].spot.id).toBe(second);
+    expect(after.find(s => s.spot.id === top)!.warnings[0]).toContain('Tạm đóng cửa');
+  });
+});
+
+describe('research output is validated', () => {
+  it('keeps only known spots, http links and weekend dates', () => {
+    const raw = extractJson('blah\n```json\n{"spots":[{"id":"takao","events":[{"title_vi":"Lễ hội","date":"2026-12-05","url":"https://x.jp"},{"title_vi":"Sai ngày","date":"2027-03-01"}],"closures":[],"trending_vi":""},{"id":"made-up","events":[{"title_vi":"x"}]}],"extras":[{"name_vi":"Chợ đêm","why_vi":"vui","url":"javascript:alert(1)"}]}\n```');
+    const r = sanitizeResearch(raw, { dates: ['2026-12-05', '2026-12-06'], candidates: SPOTS.filter(s => s.id === 'takao') });
+    expect(Object.keys(r.spots)).toEqual(['takao']);
+    expect(r.spots.takao.events).toEqual([{ title_vi: 'Lễ hội', date: '2026-12-05', url: 'https://x.jp', kind: 'event' }]);
+    expect(r.extras).toEqual([{ name_vi: 'Chợ đêm', name_jp: undefined, area: undefined, date: undefined, why_vi: 'vui', url: undefined }]);
+    expect(sanitizeResearch(extractJson('no json here'), { dates: [], candidates: [] })).toEqual({ spots: {}, extras: [] });
+  });
+});
+
+describe('planner', () => {
+  it('builds a LINE message from real-shaped API answers', async () => {
+    const { f } = fakeFetch();
+    const plan = await new OutingPlanner({ fetchFn: f, now: () => THURSDAY }).plan({ home: '府中市' });
+    expect(plan.dates).toEqual(['2026-12-05', '2026-12-06']);
+    expect(plan.home.label).toBe('東京都府中市');
+    const msg = lineText(plan);
+    expect(msg).toMatch(/^🗺️ Gợi ý đi chơi cuối tuần \(T7 05\/12 – CN 06\/12\)/);
+    expect(msg).toContain('1️⃣');
+    expect(msg.length).toBeLessThan(5000);
+  });
+});
+
+// ---------- bot: weekly push + chat commands ----------
+const CITIES: City[] = [{ code: '13206', prefecture_jp: '東京都', name_jp: '府中市', name_vi: 'thành phố Fuchu (Tokyo)', aliases: ['fuchu'] }];
+
+async function boot(researcher?: OutingResearcher) {
+  const { f, calls } = fakeFetch();
+  const outing = new OutingPlanner({ fetchFn: f, now: () => THURSDAY, researcher });
+  const t = await setup({}, { cities: CITIES, outing, now: () => THURSDAY });
+  await activate(t.bot);
+  const say = async (msg: string) => { await t.bot.handleWebhook({ events: [textEv(group(), msg)] }); return lastText(t.line); };
+  const fam = () => t.repo.getFamily(familyIdForChat('Cgroup1'));
+  return { ...t, say, fam, calls };
+}
+
+describe('bot', () => {
+  it('asks for the area first, then answers "đi chơi" with ideas', async () => {
+    const b = await boot();
+    expect(await b.say('đi chơi')).toMatch(/khu vực/);
+    await b.say('khu vực fuchu');
+    const t = await b.say('Đi chơi');
+    expect(t).toContain('Gợi ý đi chơi cuối tuần');
+    expect(t).toContain('東京都府中市');
+    expect(b.calls.some(u => u.includes('gsi.go.jp') && u.includes(encodeURIComponent('東京都府中市')))).toBe(true);
+    // Only the city goes to the geocoder, never the town/chome.
+    expect(b.calls.every(u => !u.includes('%E4%B8%81%E7%9B%AE'))).toBe(true);
+  });
+
+  it('weekly push: off by default, on via settings, respects a family opt-out', async () => {
+    const spy = new SpyResearcher({ extras: [{ name_vi: 'Chợ Giáng sinh', why_vi: 'vui cho bé' }] });
+    const b = await boot(spy);
+    await b.say('khu vực fuchu');
+    const before = b.line.sent.length;
+
+    expect((await b.bot.sendWeeklyOutings()).note).toMatch(/tắt/);
+    expect(b.line.sent.length).toBe(before);
+
+    await b.repo.saveSettings({ ...(await b.repo.getSettings()), outing_weekly_enabled: true });
+    const r1 = await b.bot.sendWeeklyOutings();
+    expect(r1).toMatchObject({ sent: 1, cities: 1, opted_out: 0, weekend: ['2026-12-05', '2026-12-06'] });
+    expect(spy.calls).toBe(1);
+    const pushed = b.line.sent.at(-1)!;
+    expect(pushed).toMatchObject({ kind: 'push', target: 'Cgroup1' });
+    expect(lastText(b.line)).toContain('Chợ Giáng sinh');
+    expect(lastText(b.line)).toContain('đi chơi tắt');
+    expect((await b.repo.getUsage('2026-12')).cost_usd).toBeCloseTo(0.05);
+    expect((await b.repo.getSettings()).outing_last_run?.sent).toBe(1);
+
+    expect(await b.say('đi chơi tắt')).toContain('ĐÃ TẮT');
+    expect((await b.fam())!.outing_weekly).toBe(false);
+    const r2 = await b.bot.sendWeeklyOutings();
+    expect(r2).toMatchObject({ sent: 0, opted_out: 1 });
+  });
+
+  it('skips the AI research when the admin turns it off', async () => {
+    const spy = new SpyResearcher({});
+    const b = await boot(spy);
+    await b.say('khu vực fuchu');
+    await b.repo.saveSettings({ ...(await b.repo.getSettings()), outing_weekly_enabled: true, outing_research_enabled: false });
+    await b.bot.sendWeeklyOutings();
+    expect(spy.calls).toBe(0);
+  });
+});
+
+// ---------- admin HTTP ----------
+describe('admin API', () => {
+  let server: Server;
+  let base: string;
+  const repo = new MemoryRepo();
+  const line = new RecordingLineApi();
+  const { f } = fakeFetch();
+  const tokens: Record<string, string> = { tokA: 'Ua', tokAdmin: 'U_admin' };
+  const { app } = createApp({
+    cfg: testConfig({ cronSecret: 'cron' }), repo, line, extractor: new MockExtractor(), composer: new TemplateComposer(),
+    outing: new OutingPlanner({ fetchFn: f, now: () => THURSDAY }),
+    verifyIdToken: async t => (tokens[t] ? { sub: tokens[t], exp: Date.now() / 1000 + 600 } : null),
+  });
+  const auth = (t: string) => ({ Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' });
+
+  beforeAll(async () => {
+    await repo.saveInviteCode(makeInvite('BETA2026', { quota: 50, maxUses: 20 }, new Date()));
+    server = app.listen(0);
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => server.close());
+
+  it('only admins see or change the switch; changes are audited', async () => {
+    expect((await fetch(`${base}/api/admin/outing`, { headers: auth('tokA') })).status).toBe(403);
+    const get = await (await fetch(`${base}/api/admin/outing`, { headers: auth('tokAdmin') })).json();
+    expect(get.settings.outing_weekly_enabled).toBe(false);
+
+    const put = await fetch(`${base}/api/admin/outing`, { method: 'PUT', headers: auth('tokAdmin'), body: JSON.stringify({ weekly_enabled: true }) });
+    expect((await put.json()).settings.outing_weekly_enabled).toBe(true);
+    expect((await repo.getSettings()).outing_weekly_enabled).toBe(true);
+    expect((await repo.listAudit(5))[0]).toMatchObject({ action: 'OUTING_SETTINGS', admin_id: 'U_admin' });
+  });
+
+  it('preview returns the message without sending anything', async () => {
+    const before = line.sent.length;
+    const res = await fetch(`${base}/api/admin/outing/preview`, { method: 'POST', headers: auth('tokAdmin'), body: '{}' });
+    const j = await res.json();
+    expect(res.status).toBe(200);
+    expect(j.text).toContain('Gợi ý đi chơi cuối tuần');
+    expect(j.top.length).toBeGreaterThan(0);
+    expect(line.sent.length).toBe(before);
+  });
+
+  it('the scheduler endpoint needs the cron secret', async () => {
+    expect((await fetch(`${base}/tasks/outing`, { method: 'POST' })).status).toBe(403);
+    const ok = await fetch(`${base}/tasks/outing`, { method: 'POST', headers: { 'x-cron-secret': 'cron' } });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).skipped_no_region).toBe(0);
+  });
+});

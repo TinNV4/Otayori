@@ -3,6 +3,7 @@ import express, { Response } from 'express';
 import { AppConfig } from './config.ts';
 import { Repo } from './db/repo.ts';
 import { Bot, BotDeps } from './bot.ts';
+import { lineText } from './outing/report.ts';
 import { Extractor, MAX_IMAGE_BYTES, MAX_PDF_BYTES, MAX_PDF_PAGES, Page, pdfPageCount, SUPPORTED_IMAGE_TYPES } from './extract.ts';
 import { Composer } from './renraku.ts';
 import { MockTranslator, TranslationError, Translator } from './translate.ts';
@@ -37,6 +38,7 @@ export interface AppDeps {
   cities?: BotDeps['cities'];
   grocery?: BotDeps['grocery'];
   geocoder?: BotDeps['geocoder'];
+  outing?: BotDeps['outing'];
 }
 
 /** Client-safe family view: no LINE ids, plus derived links. */
@@ -61,7 +63,7 @@ function safeEqual(given: unknown, expected: string): boolean {
 export function createApp(deps: AppDeps) {
   const { cfg, repo, line } = deps;
   const translator = deps.translator || new MockTranslator();
-  const bot = new Bot({ repo, line, extractor: deps.extractor, composer: deps.composer, translator, chatAnalyzer: deps.chatAnalyzer, policyAnalyzer: deps.policyAnalyzer, policyFetchPage: deps.policyFetchPage, cfg, gomi: deps.gomi, cities: deps.cities, geocoder: deps.geocoder, grocery: deps.grocery });
+  const bot = new Bot({ repo, line, extractor: deps.extractor, composer: deps.composer, translator, chatAnalyzer: deps.chatAnalyzer, policyAnalyzer: deps.policyAnalyzer, policyFetchPage: deps.policyFetchPage, cfg, gomi: deps.gomi, cities: deps.cities, geocoder: deps.geocoder, grocery: deps.grocery, outing: deps.outing });
   const services = bot.services;
   const app = express();
   app.disable('x-powered-by');
@@ -166,6 +168,15 @@ export function createApp(deps: AppDeps) {
       return;
     }
     res.json(await bot.sendDailyDigests());
+  });
+
+  /** Friday 17:05 JST: weekend outing ideas (no-op while the admin switch is off). */
+  app.post('/tasks/outing', async (req, res) => {
+    if (!cfg.cronSecret || !safeEqual(req.headers['x-cron-secret'], cfg.cronSecret)) {
+      res.status(403).json({ error: 'forbidden' });
+      return;
+    }
+    res.json(await bot.sendWeeklyOutings());
   });
 
   /** Daily: read official sources → AI drafts for admin review, send approved 🔴 items, remind visa expiry. */
@@ -577,6 +588,64 @@ export function createApp(deps: AppDeps) {
     const item = await bot.policy.reject(req.params.id, req.userId!);
     if (!item) { res.status(404).json({ error: 'not_found' }); return; }
     res.json({ item });
+  });
+
+  // Weekend outing: on/off switches, last run, preview (nothing sent), send now.
+  admin.get('/outing', async (_req, res) => {
+    const families = (await repo.listFamilies()).filter(f => f.status === 'active');
+    res.json({
+      settings: await repo.getSettings(),
+      llm: bot.outing.researcher.enabled ? 'claude' : 'off',
+      schedule: 'Thứ Sáu 17:05 (giờ Nhật)',
+      families: {
+        active: families.length,
+        with_region: families.filter(f => bot.outingHome(f)).length,
+        opted_out: families.filter(f => f.outing_weekly === false).length,
+        cities: new Set(families.filter(f => f.outing_weekly !== false).map(f => bot.outingHome(f)).filter(Boolean)).size,
+      },
+    });
+  });
+
+  admin.put('/outing', async (req: AuthedRequest, res) => {
+    const s = await repo.getSettings();
+    const changes: string[] = [];
+    if (typeof req.body?.weekly_enabled === 'boolean' && req.body.weekly_enabled !== s.outing_weekly_enabled) {
+      s.outing_weekly_enabled = req.body.weekly_enabled;
+      changes.push(`gửi hằng tuần ${s.outing_weekly_enabled ? 'BẬT' : 'TẮT'}`);
+    }
+    if (typeof req.body?.research_enabled === 'boolean' && req.body.research_enabled !== s.outing_research_enabled) {
+      s.outing_research_enabled = req.body.research_enabled;
+      changes.push(`tìm sự kiện bằng AI ${s.outing_research_enabled ? 'BẬT' : 'TẮT'}`);
+    }
+    if (changes.length) {
+      s.updated_at = new Date().toISOString();
+      s.updated_by = req.userId;
+      await repo.saveSettings(s);
+      await services.audit(req.userId!, 'OUTING_SETTINGS', `Đi chơi cuối tuần: ${changes.join(', ')}`);
+    }
+    res.json({ settings: s });
+  });
+
+  /** What families in one city would receive (first active family's city when none given). Nothing is sent. */
+  admin.post('/outing/preview', async (req: AuthedRequest, res) => {
+    if (aiRateLimited(req, res, 10)) return;
+    const families = (await repo.listFamilies()).filter(f => f.status === 'active');
+    const home = String(req.body?.home || '').trim().slice(0, 60) || families.map(f => bot.outingHome(f)).find(Boolean) || '東京都府中市';
+    try {
+      const plan = await bot.outingPlan(home, req.body?.research === true ? true : 'cached');
+      res.json({
+        home: plan.home.label, dates: plan.dates, text: lineText(plan), research: plan.research || null,
+        top: plan.ranked.slice(0, 8).map(r => ({ id: r.spot.id, name_vi: r.spot.name_vi, date: r.date, total: r.total, parts: r.parts, travel_min: r.travel_min })),
+      });
+    } catch (err) {
+      res.status(502).json({ error: String((err as Error)?.message || err).slice(0, 200) });
+    }
+  });
+
+  admin.post('/outing/send', async (req: AuthedRequest, res) => {
+    const result = await bot.sendWeeklyOutings({ force: true });
+    await services.audit(req.userId!, 'OUTING_SEND_NOW', `Gửi ngay: ${result.sent} gia đình, ${result.cities} thành phố, $${result.cost_usd}`);
+    res.json({ result });
   });
 
   admin.get('/audit-logs', async (_req, res) => {

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { AuditLog, ErrorLog, ExtractedDocument, Family, InviteCode, MonthlyUsage, UnknownItem } from '../../types/index.ts';
+import { AppSettings, AuditLog, DEFAULT_SETTINGS, ErrorLog, ExtractedDocument, Family, InviteCode, MonthlyUsage, UnknownItem } from '../../types/index.ts';
 import { PolicyItem, PolicyProfile, PolicyStatus } from '../../types/policy.ts';
 import { emptyUsage, RedeemResult, Repo, UsageDelta, unknownItemId } from './repo.ts';
 
@@ -14,6 +14,7 @@ interface Snapshot {
   policyProfiles?: PolicyProfile[];
   policyItems?: PolicyItem[];
   unknown?: UnknownItem[];
+  settings?: AppSettings;
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -29,6 +30,7 @@ export class MemoryRepo implements Repo {
   private policyProfiles = new Map<string, PolicyProfile>();
   private policyItems = new Map<string, PolicyItem>();
   private unknown = new Map<string, UnknownItem>();
+  private settings: AppSettings = clone(DEFAULT_SETTINGS);
   private flushTimer: NodeJS.Timeout | null = null;
 
   constructor(private readonly filePath?: string) {
@@ -43,6 +45,7 @@ export class MemoryRepo implements Repo {
       (snap.policyProfiles || []).forEach(p => this.policyProfiles.set(p.user_id, p));
       (snap.policyItems || []).forEach(i => this.policyItems.set(i.id, i));
       (snap.unknown || []).forEach(u => this.unknown.set(u.id, u));
+      if (snap.settings) this.settings = { ...DEFAULT_SETTINGS, ...snap.settings };
     }
   }
 
@@ -66,6 +69,7 @@ export class MemoryRepo implements Repo {
       policyProfiles: [...this.policyProfiles.values()],
       policyItems: [...this.policyItems.values()],
       unknown: [...this.unknown.values()],
+      settings: this.settings,
     };
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     fs.writeFileSync(this.filePath, JSON.stringify(snap, null, 2));
@@ -199,4 +203,7 @@ export class MemoryRepo implements Repo {
   async listUnknownItems(limit: number) {
     return [...this.unknown.values()].sort((a, b) => b.count - a.count || b.last_seen.localeCompare(a.last_seen)).slice(0, limit).map(clone);
   }
+
+  async getSettings() { return clone(this.settings); }
+  async saveSettings(st: AppSettings) { this.settings = clone(st); this.touch(); }
 }

@@ -1,5 +1,5 @@
 import { FieldValue, Firestore, Timestamp } from '@google-cloud/firestore';
-import { AuditLog, ErrorLog, ExtractedDocument, Family, InviteCode, MonthlyUsage, UnknownItem } from '../../types/index.ts';
+import { AppSettings, AuditLog, DEFAULT_SETTINGS, ErrorLog, ExtractedDocument, Family, InviteCode, MonthlyUsage, UnknownItem } from '../../types/index.ts';
 import { PolicyItem, PolicyProfile, PolicyStatus } from '../../types/policy.ts';
 import { emptyUsage, RedeemResult, Repo, UsageDelta, unknownItemId } from './repo.ts';
 
@@ -7,7 +7,7 @@ import { emptyUsage, RedeemResult, Repo, UsageDelta, unknownItemId } from './rep
  * Firestore Native (asia-northeast1).
  * Collections: families, documents (TTL on `expire_at`), invite_codes, usage, audit_logs, error_logs (TTL on `expire_at`),
  * policy_profiles (doc id = LINE userId), policy_items (doc id = hash of the source URL),
- * unknown_items (TTL on `expire_at`, refreshed on every ask).
+ * unknown_items (TTL on `expire_at`, refreshed on every ask), settings/app (operator switches).
  */
 export class FirestoreRepo implements Repo {
   private db: Firestore;
@@ -188,4 +188,10 @@ export class FirestoreRepo implements Repo {
     const q = await this.db.collection('unknown_items').orderBy('count', 'desc').limit(limit).get();
     return q.docs.map(d => { const { expire_at, ...rest } = d.data(); return rest as UnknownItem; });
   }
+
+  async getSettings() {
+    const snap = await this.db.collection('settings').doc('app').get();
+    return { ...DEFAULT_SETTINGS, ...(snap.exists ? (snap.data() as Partial<AppSettings>) : {}) };
+  }
+  async saveSettings(st: AppSettings) { await this.db.collection('settings').doc('app').set(st); }
 }

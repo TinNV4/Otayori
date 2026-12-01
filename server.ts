@@ -2,6 +2,8 @@ import express from 'express';
 import path from 'path';
 import { loadConfig } from './src/server/config.ts';
 import { createApp } from './src/server/app.ts';
+import { OutingPlanner } from './src/server/outing/planner.ts';
+import { CachedResearcher, ClaudeOutingResearcher, NoResearcher } from './src/server/outing/research.ts';
 import { createRepo } from './src/server/db/index.ts';
 import { ClaudeExtractor, MockExtractor } from './src/server/extract.ts';
 import { ClaudeComposer, TemplateComposer } from './src/server/renraku.ts';
@@ -62,8 +64,13 @@ const grocery = {
   recognizer: cfg.anthropicApiKey ? new ClaudeLabelRecognizer(cfg.anthropicApiKey) : new MockLabelRecognizer(),
 };
 
+// Weekend outing: Claude web research (events, closures) when a key is set; cached per city + weekend.
+const outing = new OutingPlanner({
+  researcher: cfg.anthropicApiKey ? new CachedResearcher(new ClaudeOutingResearcher(cfg.anthropicApiKey)) : new NoResearcher(),
+});
+
 const { app, bot } = createApp({
-  cfg, repo, line, extractor, composer, translator, chatAnalyzer, policyAnalyzer, verifyIdToken, gomi, cities, grocery,
+  cfg, repo, line, extractor, composer, translator, chatAnalyzer, policyAnalyzer, verifyIdToken, gomi, cities, grocery, outing,
   geocoder: cfg.regionGeocoder === 'gsi' ? gsiGeocoder : undefined,
 });
 

@@ -102,6 +102,8 @@ export interface Family {
   pending_delete_until?: string; // "xóa dữ liệu" confirmation window
   /** Opt-in 7:00 JST LINE reminder of today's/tomorrow's items (uses push quota). */
   daily_digest?: boolean;
+  /** Weekly weekend-outing suggestion (Friday push). undefined = on (when the admin switch is on); false = family opted out. */
+  outing_weekly?: boolean;
   /** Where the family lives, to town level (町丁目). Shared by the waste module and the policy newsletter. No coordinates, no street number. */
   region?: FamilyRegion;
   /** Waste/lookup questions this month (own counter: they don't use the paper quota). */
@@ -160,6 +162,33 @@ export interface AdminMetrics {
   urgent_docs_count: number;
   recent_errors: ErrorLog[];
 }
+
+/** Operator switches (one document). */
+export interface AppSettings {
+  /** Friday push of weekend outing ideas to every active family with a region. Off until an admin turns it on. */
+  outing_weekly_enabled: boolean;
+  /** Let Claude search the web (events, closures, trending) — a few cents per city per week. */
+  outing_research_enabled: boolean;
+  outing_last_run?: OutingRunResult;
+  updated_at?: string;
+  updated_by?: string;
+}
+
+export interface OutingRunResult {
+  at: string;
+  weekend: string[];
+  sent: number;
+  skipped_quota: number;
+  skipped_no_region: number;
+  opted_out: number;
+  cities: number;
+  cost_usd: number;
+  errors: number;
+  /** Why nothing ran (switch off, budget…). */
+  note?: string;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = { outing_weekly_enabled: false, outing_research_enabled: true };
 
 export interface AuditLog {
   id: string;

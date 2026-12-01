@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { AuditLog, ErrorLog, ExtractedDocument, Family, InviteCode, MonthlyUsage, UnknownItem } from '../../types/index.ts';
+import { AppSettings, AuditLog, ErrorLog, ExtractedDocument, Family, InviteCode, MonthlyUsage, UnknownItem } from '../../types/index.ts';
 import { PolicyItem, PolicyProfile, PolicyStatus } from '../../types/policy.ts';
 
 export type RedeemResult =
@@ -66,6 +66,10 @@ export interface Repo {
   logUnknownItem(cityCode: string, nameJp: string, nameVi: string, now: Date): Promise<void>;
   /** Most-asked first: the admin's to-do list for the dictionary. */
   listUnknownItems(limit: number): Promise<UnknownItem[]>;
+
+  /** Operator switches; DEFAULT_SETTINGS merged under whatever is stored. */
+  getSettings(): Promise<AppSettings>;
+  saveSettings(s: AppSettings): Promise<void>;
 }
 
 export function unknownItemId(cityCode: string, nameJp: string): string {
