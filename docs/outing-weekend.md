@@ -74,3 +74,15 @@ npm run outing -- --research --html      # cần ANTHROPIC_API_KEY; cache ở .d
 ```
 
 Thêm địa điểm: sửa `data/outing/spots.json` (tọa độ, loại trong/ngoài trời, khung mùa `MM-DD`), chạy `npm test`.
+
+## Kiểm thử end-to-end (local)
+
+```bash
+npm run dev
+```
+
+```bash
+npm run outing:smoke
+```
+
+Tạo gia đình thử trong LINE Test Lab → đặt khu vực → `đi chơi` → bật/tắt → admin bật công tắc → xem trước → gửi ngay; in ✅/❌ từng bước.
