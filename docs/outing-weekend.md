@@ -66,7 +66,7 @@ Gia đình cần đặt **khu vực** (`khu vực <thành phố>`); chỉ **tên
 ## Thử từ terminal
 
 ```bash
-npm run outing -- --home 東京都府中市 --kids 3,6 --line --html
+npm run outing -- --home 東京都府中市 --kids 3,6 --line --open   # báo cáo HTML ở .data/outing/ (thư mục có dấu chấm)
 ```
 
 ```bash
